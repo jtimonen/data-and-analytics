@@ -2,7 +2,7 @@
 
 ## 1. Technologies and skills
 
-**SQLite** provides an independent check on the PySpark report. The code covers primary and foreign keys, date constraints, indexing, query plans and a backward-compatible schema migration.
+**SQLite** checks the hospital follow-up results independently of Spark. The code covers primary and foreign keys, date constraints, indexing, query plans and a backward-compatible schema migration.
 
 ## 2. Data flow
 
@@ -17,19 +17,19 @@ An application writes admissions and appointments into separate tables. `schema.
 Use Python 3 with SQLite 3.37 or newer. From the repository root, run the report, inspect its query plan and check that the migration preserves the results. Each command builds a temporary database from `schema.sql` and `sample.sql`.
 
 ```sh
-python3 02_pyspark/sqlite/run.py
-python3 02_pyspark/sqlite/run.py --explain
-python3 02_pyspark/sqlite/migrate.py
+python3 02-hospital_follow_up/sqlite/run.py
+python3 02-hospital_follow_up/sqlite/run.py --explain
+python3 02-hospital_follow_up/sqlite/migrate.py
 ```
 
 To query an existing file matching the schema, supply the last date covered by both tables. Rerun after new records arrive and advance the date as coverage grows.
 
 ```sh
-python3 02_pyspark/sqlite/run.py --database ../clinic.sqlite --observed-through 2026-06-30 > ../episodes.csv
+python3 02-hospital_follow_up/sqlite/run.py --database ../clinic.sqlite --observed-through 2026-06-30 > ../episodes.csv
 ```
 
 To apply the optional upgrade **in place**, use the following command. Rerunning it leaves a version 2 database unchanged.
 
 ```sh
-python3 02_pyspark/sqlite/migrate.py --database ../clinic.sqlite
+python3 02-hospital_follow_up/sqlite/migrate.py --database ../clinic.sqlite
 ```

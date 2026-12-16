@@ -1,4 +1,4 @@
-# Rscript --vanilla 03_azure/forecast.R history.csv > forecast.csv
+# Rscript --vanilla 03-time_series_forecasting/forecast.R history.csv > forecast.csv
 read_history <- function(path) {
   history <- read.csv(path, colClasses = c(month = "character"))
   if (!all(c("month", "value") %in% names(history)) ||

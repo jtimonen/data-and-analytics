@@ -12,7 +12,7 @@ from azure.core.exceptions import AzureError, ResourceExistsError, ServiceReques
 from azure.identity import AzureCliCredential
 from azure.storage.blob import ContainerClient, ContentSettings
 
-REPORT = Path(__file__).resolve().parents[1] / "02_pyspark/report/follow_up.csv"
+REPORT = Path(__file__).resolve().parents[1] / "02-hospital_follow_up/report/follow_up.csv"
 HEADER = ["discharge_month", "specialty", "eligible", "followed_up"]
 SAMPLE_MONTHS = {f"2025-{month:02d}" for month in range(1, 7)}
 SAMPLE_SPECIALTIES = {"cardiology", "neurology"}

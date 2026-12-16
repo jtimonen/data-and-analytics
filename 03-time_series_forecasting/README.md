@@ -1,4 +1,4 @@
-# Monthly forecasting with Azure Blob Storage
+# Time series forecasting
 
 ## 1. Technologies and skills
 
@@ -11,6 +11,15 @@
 3. **Publish the history.** `publish.py` uploads the complete series to a private container and reads it back to verify the bytes. A hash of the history determines the storage path. A correction produces a new version while an unchanged import reuses the previous one.
 4. **Forecast from the stored data.** `forecast.R` runs on the same computer as Python. It compares last year's values, monthly averages and a seasonal trend model. It holds back the last year to measure error on data unseen during model selection, then refits on the full history. Python uploads the forecast CSV and saves the chart locally.
 
+<details>
+<summary>Forecast preview</summary>
+
+![Monthly live births in Finland and the 12-month forecast from the published history](forecast.png)
+
+The chart shows mean absolute error in births per month.
+
+</details>
+
 ## 3. Setup and run
 
 Use Python 3.12 with SQLite 3.37 or newer and R. Run the commands from the repository root.
@@ -18,7 +27,7 @@ Use Python 3.12 with SQLite 3.37 or newer and R. Run the commands from the repos
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r 03_azure/requirements.txt
+python -m pip install -r 03-time_series_forecasting/requirements.txt
 Rscript -e 'install.packages(c("ggplot2", "ragg"), repos="https://cloud.r-project.org")'
 ```
 
@@ -31,7 +40,7 @@ Rscript -e 'install.packages(c("ggplot2", "ragg"), repos="https://cloud.r-projec
 az login
 ACCOUNT=yourstorageaccount
 CONTAINER=your-private-container
-python 03_azure/pipeline.py --statfin --work-dir ../analytics-data \
+python 03-time_series_forecasting/pipeline.py --statfin --work-dir ../analytics-data \
   --account "$ACCOUNT" --container "$CONTAINER"
 ```
 
@@ -50,8 +59,8 @@ npx --yes --package azurite azurite-blob --inMemoryPersistence --disableTelemetr
 In the activated Python environment, omit the Azure options to use the emulator. The first command still downloads the public series. The second tests a retry, a correction and a new month.
 
 ```sh
-python 03_azure/pipeline.py --statfin --work-dir ../analytics-data
-python 03_azure/check_pipeline.py
+python 03-time_series_forecasting/pipeline.py --statfin --work-dir ../analytics-data
+python 03-time_series_forecasting/check_pipeline.py
 ```
 
 <details>
@@ -60,7 +69,7 @@ python 03_azure/check_pipeline.py
 Export a CSV with the header `month,value`, YYYY-MM dates and numeric values. The first import needs 48 consecutive months for training, validation and testing. Later files can contain only new or corrected months. Keep the same series name.
 
 ```sh
-python 03_azure/pipeline.py --input ../orders.csv --series orders --work-dir ../analytics-data
+python 03-time_series_forecasting/pipeline.py --input ../orders.csv --series orders --work-dir ../analytics-data
 sqlite3 ../analytics-data/series.sqlite 'SELECT * FROM annual_changes ORDER BY month DESC LIMIT 12'
 ```
 
@@ -69,22 +78,13 @@ Append `--account "$ACCOUNT" --container "$CONTAINER"` to the Python command to 
 </details>
 
 <details>
-<summary>Forecast output</summary>
-
-![Monthly live births in Finland and the 12-month forecast from the published history](forecast.png)
-
-The chart shows mean absolute error in births per month.
-
-</details>
-
-<details>
-<summary>Query the PySpark report with Azure Synapse serverless SQL</summary>
+<summary>Query the hospital follow-up report with Azure Synapse serverless SQL</summary>
 
 The separate `publish.py` command checks monthly counts before uploading them. Provide the expected specialties so an unexpected label or missing group fails validation.
 
 ```sh
-python 03_azure/publish.py ../results/follow_up.csv --specialties cardiology neurology --check
-python 03_azure/publish.py ../results/follow_up.csv --specialties cardiology neurology \
+python 03-time_series_forecasting/publish.py ../results/follow_up.csv --specialties cardiology neurology --check
+python 03-time_series_forecasting/publish.py ../results/follow_up.csv --specialties cardiology neurology \
   --account "$ACCOUNT" --container "$CONTAINER"
 ```
 

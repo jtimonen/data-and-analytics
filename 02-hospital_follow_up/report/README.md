@@ -14,11 +14,11 @@ The PySpark job writes `follow_up.csv` with monthly counts by specialty. The **f
 
 ## 3. Setup and run
 
-Use R with **ggplot2** and **ragg**. Run from the repository root with the included CSV or regenerate it first with `python 02_pyspark/run.py` in the PySpark environment.
+Use R with **ggplot2** and **ragg**. Run from the repository root with the included CSV or regenerate it first with `python 02-hospital_follow_up/run.py` in the PySpark environment.
 
 ```sh
 Rscript -e 'install.packages(c("ggplot2", "ragg"), repos="https://cloud.r-project.org")'
-Rscript 02_pyspark/follow_up.R 02_pyspark/report/follow_up.csv ../rates.png > ../rates.csv
+Rscript 02-hospital_follow_up/follow_up.R 02-hospital_follow_up/report/follow_up.csv ../rates.png > ../rates.csv
 ```
 
 For another reporting period, substitute the monthly CSV from that run. The PNG and CSV contain the same two series.

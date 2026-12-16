@@ -1,4 +1,4 @@
-# Rscript 02_pyspark/follow_up.R counts.csv rates.png > rates.csv
+# Rscript 02-hospital_follow_up/follow_up.R counts.csv rates.png > rates.csv
 library(ggplot2)
 
 read_counts <- function(path) {

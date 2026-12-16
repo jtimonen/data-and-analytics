@@ -8,10 +8,10 @@ endif
 .PHONY: extract test
 
 extract:
-	$(PYTHON) 02_pyspark/run.py
+	$(PYTHON) 02-hospital_follow_up/run.py
 
 test:
-	$(PYTHON) -m unittest discover -s 01_databricks -v
-	$(PYTHON) -m unittest discover -s 02_pyspark/sqlite -v
-	$(PYTHON) -m unittest discover -s 03_azure -v
-	$(PYTHON) -m unittest discover -s 02_pyspark -v
+	$(PYTHON) -m unittest discover -s 01-workout_analytics -v
+	$(PYTHON) -m unittest discover -s 02-hospital_follow_up/sqlite -v
+	$(PYTHON) -m unittest discover -s 03-time_series_forecasting -v
+	$(PYTHON) -m unittest discover -s 02-hospital_follow_up -v
