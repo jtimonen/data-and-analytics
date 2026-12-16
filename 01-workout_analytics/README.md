@@ -18,7 +18,7 @@ After each upload, the athlete starts the Lakeflow job in Databricks. The job ru
 | Silver | `02_silver_sql.ipynb` | Normalises timestamps to UTC, flags invalid rows in `silver.activity_checks` and keeps one valid row per workout in `silver.activities`. |
 | Gold | `03_gold_sql.ipynb` | Builds SQL views for sport averages, monthly counts, the 100 longest workouts by moving time and changes in weekly training. |
 
-Even well-formed JSON can report more time moving than a workout lasted. Silver excludes those records. If two otherwise valid records for the same ID disagree, neither source tells us which measurement is newer. The job stops and preserves the last successful report.
+Even a well-formed JSON can technically have a problem such as reporting more time moving than a workout lasted. Silver excludes those records. If two otherwise valid records for the same ID disagree, neither source tells us which measurement is newer. The job stops and preserves the last successful report.
 
 ### Dashboard and exploration notebook
 
