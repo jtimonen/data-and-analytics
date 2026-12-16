@@ -1,8 +1,6 @@
 # Hospital returns after discharge
 
-## 1. Technologies and skills
-
-**PySpark and Spark SQL** combine hospital admissions and emergency department visits to measure how often patients return within 30 days of going home. Counting readmissions alone misses emergency visits that end without admission. Adding both totals counts some discharges twice.
+**PySpark and Spark SQL** combine hospital admissions and emergency department visits to measure how often patients return within 30 days of going home. The repo demonstrates a situation where counting readmissions alone misses emergency visits that end without admission. Adding both totals counts some discharges twice.
 
 The query runs where the tables are stored. Spark can distribute the joins across a cluster and return a small summary. The public example is small enough for **SQLite**, which checks every match with an independent query.
 
