@@ -51,6 +51,36 @@ def pipeline(spark, *paths):
             local_sql(spark, sql)
 
 
+class SampleNotebookTest(unittest.TestCase):
+    def test_load_into_empty_volume_only(self):
+        samples = HERE / "sample"
+        notebook = json.loads((samples / "load_samples.ipynb").read_text())
+        dbutils, spark = Mock(), Mock()
+        dbutils.widgets.get.return_value = str(samples)
+        scope = {"dbutils": dbutils, "spark": spark}
+
+        def load():
+            for cell in notebook["cells"]:
+                if cell["cell_type"] == "code":
+                    exec("".join(cell["source"]), scope)
+
+        for existing_files, has_history in [(["workout.csv"], False), ([], True)]:
+            dbutils.fs.ls.return_value = existing_files
+            spark.catalog.tableExists.return_value = has_history
+            with self.assertRaisesRegex(ValueError, "empty test catalog"):
+                load()
+            dbutils.fs.put.assert_not_called()
+
+        spark.catalog.tableExists.return_value = False
+        dbutils.fs.ls.return_value = []
+        load()
+        self.assertEqual(dbutils.fs.put.call_count, 2)
+        for name in ("activities.csv", "activities.json"):
+            dbutils.fs.put.assert_any_call(
+                f"/Volumes/workouts_demo/bronze/landing/{name}", (samples / name).read_text(), False
+            )
+
+
 class PipelineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -6,11 +6,14 @@ The batch ETL pipeline follows a medallion architecture. **Lakeflow Jobs** runs 
 
 ## Data flow
 
-The athlete downloads their Strava archive and runs `deliver.py` locally. The script reads `activities.csv` and uses the Databricks CLI to upload seven fields per workout to `/Volumes/workouts_demo/bronze/landing/`. Routes and notes stay on the athlete’s computer.
+**The athlete starts each import manually** by running `deliver.py` on their computer. Both sources work for the first import and for later updates.
 
-For updates, the same script fetches recent workouts from the Strava API and uploads those fields as JSON. A daily import can look back seven days to catch late uploads. That overlap means the same workout can appear in several files.
+- **CSV export.** With `--file`, the script reads `activities.csv` from a Strava archive. This works without Strava API credentials.
+- **Strava API.** With `--days 7`, the script fetches the past seven days of workouts as JSON. The number of days sets how far back to look. The script runs once and exits.
 
-After each upload, the athlete starts the Lakeflow job in Databricks. The job runs the notebooks in `pipeline/` in order, stopping if a task fails.
+The script uses the Databricks CLI to upload seven fields per workout to `/Volumes/workouts_demo/bronze/landing/`. It leaves out routes and notes. Overlapping exports or API requests can include the same workout, so the pipeline checks for duplicates across files.
+
+After each upload, the athlete clicks **Run now** in Databricks. The Lakeflow job runs the notebooks in `pipeline/` in order, stopping if a task fails.
 
 | Layer | Notebook | Processing |
 | --- | --- | --- |
@@ -46,48 +49,55 @@ Configure the Lakeflow job once in a Databricks workspace with Unity Catalog, se
 
 ## User flow
 
-### Import your workout history
+### Send workouts to Databricks
 
-Request an archive in **Strava → Settings → My Account** and extract `activities.csv`. On your computer, install Python 3.12 and the Databricks CLI. Use an account with write access to the volume. From the repository root, substitute your workspace URL and CSV path.
+For personal workouts, install Python 3.12 and the Databricks CLI on the computer running `deliver.py`. From the repository root, sign in with an account that can write to the landing volume. Substitute your workspace URL.
 
 ```sh
 databricks auth login --host https://YOUR-WORKSPACE --profile workouts
+```
+
+Choose one of the following commands each time you import workouts.
+
+<details>
+<summary>Import a CSV export</summary>
+
+Request an archive in **Strava → Settings → My Account** or use one you already have. Extract `activities.csv` and supply its path.
+
+```sh
 python3 01-workout_analytics/deliver.py --profile workouts --file ../exports/activities.csv
 ```
 
-If the export has repeated column names, the script selects elapsed time in seconds and distance in metres by column position. These appear as `Elapsed Time5` and `Distance17` in the uploaded CSV.
+When the export has repeated column names, the script selects elapsed time in seconds and distance in metres by position. These appear as `Elapsed Time5` and `Distance17` in the uploaded CSV.
 
-### Run the job and view the results
+</details>
 
-1. In **Jobs & Pipelines**, open the job, select **Run now** and check **Runs** for three successful tasks.
-2. The first time, download `dashboard.lvdash.json` to your computer, choose **Dashboards → Import dashboard from file** and select a SQL warehouse. On subsequent runs, refresh the dashboard.
-3. To inspect the data, open `exploration.ipynb` on Python compute with Matplotlib. Run cells individually to investigate a specific stage or select **Run all** to review the full pipeline and weekly report.
+<details>
+<summary>Fetch workouts from the Strava API</summary>
 
-### Add recent workouts
-
-Set the `STRAVA_ACCESS_TOKEN` environment variable to a current [Strava OAuth token](https://developers.strava.com/docs/authentication/) with `activity:read` access. Activities marked **Only You** require `activity:read_all`.
+Set `STRAVA_ACCESS_TOKEN` to a current [Strava OAuth token](https://developers.strava.com/docs/authentication/) with `activity:read` access. Private activities marked **Only You** require `activity:read_all`.
 
 ```sh
 python3 01-workout_analytics/deliver.py --profile workouts --days 7
 ```
 
-After each new upload, run the same job and refresh the dashboard.
-
-<details>
-<summary>Schedule daily updates</summary>
-
-1. On the athlete's computer, schedule the `--days 7` command above to run daily. It needs a valid Databricks profile and a current Strava token. The script does not renew tokens.
-2. In the Databricks job, choose **Add trigger → File arrival**. Enter `/Volumes/workouts_demo/bronze/landing/`, test the connection and save. Databricks now starts the job when a new file arrives.
+For a year of history, use `--days 365`. For updates, choose enough days to cover the time since your previous import and any late uploads.
 
 </details>
 
+### Run the job and view the results
+
+1. In **Jobs & Pipelines**, open the job, select **Run now** and check **Runs** for three successful tasks.
+2. In the Databricks Git folder, open **01-workout_analytics → dashboard**. Select a SQL warehouse if prompted and refresh the dashboard.
+
+For manual inspection or debugging, open **exploration** in the same folder and run the relevant notebook cells. The plots use Matplotlib.
+
 <details>
-<summary>Try both imports without a Strava account</summary>
+<summary>Try the pipeline entirely in Databricks with the sample files</summary>
 
-Use an empty test catalog because the job combines all uploads. The files in `sample/` simulate an archive and a later API response.
+With an empty `workouts_demo` test catalog, run **01-workout_analytics → sample → load_samples** after workspace setup. This notebook copies both sample files from the Git folder to the landing volume. The CSV and JSON contain overlapping workouts.
 
-1. Upload `sample/activities.csv` through **Catalog → workouts_demo → bronze → landing**. Run the job and exploration notebook. Silver should contain five workouts.
-2. Upload `sample/activities.json` to the same volume and rerun both. Silver should now contain six workouts. ID 101 appears three times in Bronze and once in Silver. The notebook shows why Silver rejected ID 109.
+Run the job, then open **exploration** and select **Run all**. Silver should contain six workouts. ID 101 appears three times in Bronze and once in Silver. Silver flags ID 109 for invalid duration.
 
 </details>
 
@@ -99,21 +109,5 @@ SELECT * FROM workouts_demo.gold.weekly_training ORDER BY sport;
 ```
 
 The view compares average weekly moving hours over four complete weeks with the preceding twelve. It excludes the week of the last workout, counts inactive weeks as zero and leaves periods with insufficient history blank.
-
-</details>
-
-<details>
-<summary>Check code changes locally</summary>
-
-`test_deliver.py` checks field selection, API pagination and retry filenames. `test_pipeline.py` runs the transformations, dashboard queries and exploration cells against local Spark views. Network calls and workspace services are simulated. Verify Delta writes, triggers and dashboard rendering in Databricks.
-
-With Python 3.12 and `JAVA_HOME` pointing to JDK 17 or 21, run from the repository root.
-
-```sh
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install pyspark==4.0.2 matplotlib==3.10.8
-python -m unittest discover -s 01-workout_analytics -v
-```
 
 </details>
