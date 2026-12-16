@@ -1,0 +1,14 @@
+[
+  {
+    "id": 101, "start_date": "2025-02-01T09:00:00Z", "type": "Run",
+    "elapsed_time": 1900, "moving_time": 1800, "distance": 5000, "total_elevation_gain": 50
+  },
+  {
+    "id": 108, "start_date": "2025-10-12T08:30:00Z", "type": "Ride",
+    "elapsed_time": 3900, "moving_time": 3600, "distance": 21000, "total_elevation_gain": 210
+  },
+  {
+    "id": 109, "start_date": "2025-10-08T17:10:00Z", "type": "Walk",
+    "elapsed_time": 900, "moving_time": 1200, "distance": 900, "total_elevation_gain": 9
+  }
+]

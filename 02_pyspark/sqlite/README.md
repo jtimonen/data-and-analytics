@@ -1,37 +1,35 @@
 # Relational databases and SQL
 
-The SQLite query provides an independent check on the Spark output. It can also export the same report directly from an existing SQLite database.
+## 1. Technologies and skills
 
-| SQL file | What it does |
-| --- | --- |
-| `schema.sql` | Creates the tables, enforces relationships with foreign keys and indexes the columns used for date lookups. |
-| `sample.sql` | Loads synthetic records so you can run the query in an empty database. |
-| `follow_up.sql` | Uses `LEAD` to find the next admission and `MIN` to find the first matching visit. Keeps one row per eligible discharge, even when no visit matches. |
+**SQLite** provides an independent check on the PySpark report. The code covers primary and foreign keys, date constraints, indexing, query plans and a backward-compatible schema migration.
 
-## Run with Python and SQLite
+## 2. Data flow
 
-From the repository root, use Python 3 with SQLite 3.37 or newer. No packages or database server are required.
+An application writes admissions and appointments into separate tables. `schema.sql` links them through people and specialties. That allows a patient to have multiple visits without duplicating a hospital stay.
+
+`run.py` opens a database read-only and runs `follow_up.sql`. The query orders stays by admission date, then looks up the earliest completed visit before readmission. A partial index restricts that lookup to completed visits. Each eligible discharge produces one CSV row, even when there is no visit.
+
+`migrate.py` adds an optional field distinguishing remote and in-person visits. The new `completed_by_modality` view labels older records as unknown. Inserts naming the original columns still work. A failed foreign-key check rolls back the migration.
+
+## 3. Setup and run
+
+Use Python 3 with SQLite 3.37 or newer. From the repository root, run the report, inspect its query plan and check that the migration preserves the results. Each command builds a temporary database from `schema.sql` and `sample.sql`.
 
 ```sh
-python3 02_pyspark/sqlite/run.py            # Export the query result as CSV
-python3 02_pyspark/sqlite/run.py --explain  # Inspect the query plan and index use
+python3 02_pyspark/sqlite/run.py
+python3 02_pyspark/sqlite/run.py --explain
+python3 02_pyspark/sqlite/migrate.py
 ```
 
-## Query an existing database
-
-For a database matching `schema.sql`, supply the last date covered by the source records. The query opens the database read-only and excludes discharges with fewer than 30 days of observation.
+To query an existing file matching the schema, supply the last date covered by both tables. Rerun after new records arrive and advance the date as coverage grows.
 
 ```sh
 python3 02_pyspark/sqlite/run.py --database ../clinic.sqlite --observed-through 2026-06-30 > ../episodes.csv
 ```
 
-## Backward-compatible schema migration
-
-`migrate.py` adds an optional `modality` column and a `completed_by_modality` view for monthly counts of remote and in-person visits. Existing rows keep their values. Inserts that name the original columns still work, and the view counts missing modalities as unknown.
+To apply the optional upgrade **in place**, use the following command. Rerunning it leaves a version 2 database unchanged.
 
 ```sh
-python3 02_pyspark/sqlite/migrate.py  # Check the sample report before and after the change
-python3 02_pyspark/sqlite/migrate.py --database ../clinic.sqlite  # Upgrade a file in place
+python3 02_pyspark/sqlite/migrate.py --database ../clinic.sqlite
 ```
-
-The migration runs in one transaction. A failed foreign-key check rolls back the change. Rerunning the migration leaves an upgraded database unchanged.
