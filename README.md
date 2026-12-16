@@ -1,6 +1,6 @@
 # Data science, analytics and data engineering
 
-This portfolio covers relational databases, data pipelines, statistical analysis and forecasting. Several projects use synthetic healthcare data.
+This portfolio covers relational databases, data pipelines, statistical analysis and forecasting. The focus is on healthcare analytics, and several projects use synthetic healthcare data.
 
 | Folder | Focus |
 | --- | --- |
