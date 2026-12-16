@@ -1,35 +1,22 @@
-# Juho Timonen, PhD
+# Data science, analytics and data engineering
 
-**Data science · Analytics · Data engineering**
-
-I build statistical models and the software that turns raw data into reproducible analyses. At [Generable](https://www.generable.com/), I work with clinical trial data and lead modeling for [VeloMetrix](https://velometrix.ai/), an application for studying how drugs move through the body and how they affect it.
-
-[Publications](https://jtimonen.github.io/publications.html) · [Research software](https://jtimonen.github.io/software.html) · [GitHub](https://github.com/jtimonen) · [LinkedIn](https://www.linkedin.com/in/jtimo/)
-
-## Selected projects
-
-| Project | Question | Implementation |
+| Technology | Skills demonstrated | Code examples |
 | --- | --- | --- |
-| [Temperature forecasting](forecasting/) | How much does a trend add to a seasonal forecast? | [Rolling backtests in R](forecasting/forecast.R) with a held-out year and a check for data leakage |
-| [Strava lakehouse](databricks/) | How does my training change with the seasons? | [Databricks notebooks](databricks/pipeline/) that build Delta tables and a [dashboard](databricks/img/db.png) |
-| [Longitudinal data extraction](pyspark/) | Which outpatient visit belongs to each hospital stay? | [Spark SQL](pyspark/episodes.sql) and [PySpark](pyspark/run.py) linking records for 5,700 fictional patients |
-| [Relational data modeling](relational/) | Can a new feature ship without breaking existing reports? | [SQLite schema](relational/schema.sql), [transactional migration](relational/migrate.py) and [compatibility tests](relational/test_migration.py) |
-| [Azure storage and analytics](azure/) | How do individual histories and monthly reports differ? | [Synapse SQL over Parquet](azure/patient_episodes.sql) and a [Python Blob Storage client](azure/publish.py) tested with Azurite |
-| [Explaining a change in rates](analysis/) | Can the overall trend reverse within every group? | [Direct standardisation and visualisation in R](analysis/follow_up.R) |
+| [PySpark & Spark SQL](pyspark/) | Window functions, date range joins, schema validation and Parquet exports | [Query](pyspark/episodes.sql) · [Pipeline](pyspark/run.py) · [Tests](pyspark/test_pipeline.py) |
+| [SQL & SQLite](relational/) | Relational modeling, foreign keys, indexing, query plans and transactional migrations | [Schema](relational/schema.sql) · [Query](relational/follow_up.sql) · [Migration](relational/migrate.py) |
+| [Databricks & Delta Lake](databricks/) | Bronze, Silver and Gold transformations, deduplication and dashboard reporting | [Notebooks](databricks/pipeline/) · [Dashboard](databricks/dashboard.lvdash.json) |
+| [Microsoft Azure](azure/) | Blob Storage uploads with the Python SDK, local testing with Azurite and Synapse SQL over Parquet and CSV | [Blob client](azure/publish.py) · [Parquet query](azure/patient_episodes.sql) · [CSV query](azure/follow_up.sql) |
+| [R](forecasting/) | Time series forecasting, rolling backtests, model selection and leakage checks | [Forecasting models](forecasting/forecast.R) |
+| [R & ggplot2](analysis/) | Direct standardisation, subgroup comparisons and data visualisation | [Analysis](analysis/follow_up.R) · [Chart](analysis/follow_up.png) |
+| [Python & GitHub Actions](.github/workflows/test.yml) | Automated tests for database compatibility, storage operations and reproducible extracts | [Migration tests](relational/test_migration.py) · [Storage tests](azure/test_publish.py) · [Workflow](.github/workflows/test.yml) |
 
-## One result in detail
+## Worked example · PySpark, SQL and R
 
-In the synthetic hospital data, **6,000 discharges belong to 5,700 people**. One person has a visit on day 31 after one stay and day 17 after another. Only the second falls inside the 30-day window. [Trace both stays in SQL](relational/sample.sql) or [compare the SQLite and Spark results](pyspark/test_pipeline.py).
+[Spark SQL](pyspark/episodes.sql) links outpatient visits to 6,000 synthetic discharges for 5,700 people. The [pipeline tests](pyspark/test_pipeline.py) compare individual histories against a separate [SQLite query](relational/follow_up.sql). An [R script](analysis/follow_up.R) uses the monthly counts to compare observed and standardised rates.
 
-![The observed follow-up rate fell from 74% to 64% as cardiology's share fell from 80% to 30%. With January's specialty mix, June reached 79%.](analysis/follow_up.png)
+![Observed follow-up fell from 74% to 64% as cardiology's share fell from 80% to 30%. With January's specialty mix, June reached 79%.](analysis/follow_up.png)
 
-Recorded follow-up rose by five percentage points in each specialty, yet fell by ten points overall. The share of discharges from cardiology, the specialty with the higher rate, fell from 80% to 30%. [Holding the mix fixed](analysis/) reveals the within-specialty change.
-
-## Research and open-source software
-
-- **Anticoagulation in atrial fibrillation.** I co-authored an [ENGAGE AF–TIMI 48 analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC12948610/) of 5,380 participants treated with edoxaban. The study combined drug concentration measurements and clinical events to model stroke and bleeding risks.
-- **Longitudinal biomarkers.** My [doctoral research at Aalto University](https://research.aalto.fi/en/publications/bayesian-ordinary-differential-equation-and-gaussian-process-mode/) included biomarkers associated with the development of type 1 diabetes. I wrote [lgpr](https://github.com/jtimonen/lgpr) and [lgpr2](https://github.com/jtimonen/lgpr2) for interpretable Gaussian process models in R and Stan. See the [tutorials](https://jtimonen.github.io/lgpr-usage/) and [scalability experiments](https://github.com/jtimonen/scalable-mixed-domain-GPs).
-- **Reliable numerical inference.** I built [odemodeling](https://github.com/jtimonen/odemodeling) to fit Bayesian differential equation models and check how solver settings affect the conclusions. The [paper](https://doi.org/10.1002/sta4.614) and [reproduction code](https://github.com/jtimonen/numapprox-is) describe the method.
+Recorded follow-up rose by five percentage points in each specialty. The overall rate fell by ten points because cardiology, the specialty with the higher rate, accounted for a smaller share of discharges. [Reproduce the calculation](analysis/).
 
 ## Run locally
 

@@ -1,8 +1,8 @@
-# Forecasting a year of monthly temperatures
+# Time series forecasting and backtesting in R
 
-How much does a linear trend add to a seasonal forecast? I used [R’s Nottingham Castle series](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/nottem.html), 240 monthly average temperatures from 1920–1939, converted to Celsius.
+The [backtest](forecast.R) compares three models on [R’s Nottingham Castle series](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/nottem.html), 240 monthly average temperatures from 1920–1939, converted to Celsius.
 
-Starting in December 1929, I forecast the next twelve months together, then added a full year of observations and refit. I selected the lowest mean absolute error (MAE) across 108 forecasts for 1930–1938. Only the selected model and the baseline were scored on 1939.
+Each December from 1929 through 1937, the backtest fits the models to all observations available so far and forecasts the next twelve months. The model with the lowest mean absolute error (MAE) across the 108 forecasts advances to a final comparison with the seasonal baseline on the held-out year, 1939.
 
 | Forecast | Validation MAE | 1939 holdout MAE |
 | --- | ---: | ---: |

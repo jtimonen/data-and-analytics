@@ -1,13 +1,13 @@
-# Patient histories and monthly reporting in Microsoft Azure
+# Azure Blob Storage and Synapse serverless SQL
 
 The [synthetic PySpark cohort](../pyspark/) has **6,000 eligible discharges from 5,700 people**. A researcher needs to link admissions for the same person. A reporting analyst can explain the monthly trend with just 12 rows. The design uses separate containers so each reader can work with the smallest dataset that answers their question.
 
-## What the two Synapse queries show
+## Synapse SQL queries
 
-| Question | Private Blob Storage path | Expected result |
+| Query | Private Blob Storage path | Expected result |
 | --- | --- | --- |
-| [Which patients had repeated discharges?](patient_episodes.sql) | `synthetic-research/episodes/*.parquet` | One row per person. 300 people have two eligible discharges each. |
-| [How much does the specialty mix matter?](follow_up.sql) | `synthetic-reports/follow_up.csv` | June follow-up is 64% overall and 79% using January’s specialty weights. |
+| [Group Parquet records by person](patient_episodes.sql) | `synthetic-research/episodes/*.parquet` | One row per person. 300 people have two eligible discharges each. |
+| [Calculate weighted rates from CSV](follow_up.sql) | `synthetic-reports/follow_up.csv` | June follow-up is 64% overall and 79% using January’s specialty weights. |
 
 The patient query groups three Parquet columns by person. For [P0082 and P0099](../relational/), both with two discharges, the difference is visible in the readmission history.
 

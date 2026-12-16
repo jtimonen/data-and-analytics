@@ -1,6 +1,6 @@
-# A patient-level extract for follow-up research
+# Longitudinal data extraction with PySpark and Spark SQL
 
-A researcher wants to study the time from discharge to the first recorded outpatient visit. A service manager wants a monthly follow-up rate. Both need the same definition of an eligible discharge. The [Spark SQL query](episodes.sql) creates one row per eligible stay and keeps the person key so the researcher can identify repeated stays.
+The [Spark SQL query](episodes.sql) uses a window function and a date range join to link each eligible hospital stay to the first qualifying outpatient visit. The [PySpark pipeline](run.py) writes one row per discharge to Parquet and calculates monthly counts by specialty.
 
 The [generator](synthetic.py) creates all records from scratch. No hospital, trial or client data are used.
 

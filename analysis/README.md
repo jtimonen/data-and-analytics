@@ -1,4 +1,4 @@
-# Why did recorded follow-up fall?
+# Direct standardisation and visualisation in R
 
 In this **fictional cohort**, 740 of 1,000 eligible home discharges in January had a recorded outpatient visit within 30 days. By June, only 640 did.
 
@@ -11,9 +11,9 @@ In this **fictional cohort**, 740 of 1,000 eligible home discharges in January h
 
 Cardiology had the higher rate in both months. Its share of discharges fell from 80% to 30%, giving neurology more weight in the overall rate. This reversal is an example of [Simpson’s paradox](https://plato.stanford.edu/entries/paradox-simpson/).
 
-## What if the specialty mix stayed the same?
+## Standardising to a fixed specialty mix
 
-**Direct standardisation** applies a common set of weights to each month’s specialty-specific rates. I used January’s discharge shares as the reference to compare June with the start of the reporting period.
+**Direct standardisation** applies the same weights to each month’s specialty-specific rates. Here, January’s discharge shares set the weights for every month.
 
 | June measure | Cardiology + neurology | Rate |
 | --- | --- | ---: |

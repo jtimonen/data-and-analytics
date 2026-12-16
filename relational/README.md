@@ -1,6 +1,6 @@
-# Which visit belongs to which hospital stay?
+# Relational modeling and schema migrations in SQLite
 
-Two fictional people in the [PySpark dataset](../pyspark/synthetic.py) account for eight stays and eleven appointments. Both have a completed visit in July. **Neither July discharge belongs in the report.** At the 30 July cutoff, neither has a full 30 days of observation. Counting early successes while excluding people still waiting would bias the rate.
+The [schema](schema.sql) links people, specialties, hospital stays and outpatient visits with foreign keys. The [query](follow_up.sql) uses a window function and an indexed lookup to find the first qualifying visit after each discharge. The [migration](migrate.py) adds a column while keeping the original query and existing clients working.
 
 Run from the repository root with Python 3 and [SQLite 3.37+](https://www.sqlite.org/stricttables.html). The report runs in memory. The migration demo uses a temporary database file. Both use only the standard library.
 
@@ -11,7 +11,9 @@ python3 -m relational.migrate
 python3 -m unittest discover -s relational -v
 ```
 
-## Read the four eligible discharges
+## Query results
+
+The [sample](sample.sql) contains eight stays and eleven appointments for two fictional people from the [PySpark dataset](../pyspark/synthetic.py). Both have a completed visit in July. Neither July discharge qualifies because the 30 July cutoff leaves fewer than 30 days of observation.
 
 | Person | Episode | First qualifying visit | What happened |
 | --- | --- | --- | --- |
@@ -37,9 +39,7 @@ Two operations stand out in the [query plan](https://www.sqlite.org/eqp.html) on
 
 The planner can choose differently with another SQLite version or data distribution. This small example demonstrates access patterns.
 
-## Adding a feature to a populated database
-
-The clinic starts recording whether visits are remote or in person. How should the report handle older visits?
+## Backward-compatible schema migration
 
 The [migration demo](migrate.py) loads version 1, closes the file and reopens it with eleven appointments already stored. It adds a nullable `modality` column. All historical values remain unknown. An older client writes one more appointment using its original column list. A newer client records one remote and one in-person visit.
 

@@ -1,10 +1,10 @@
-# Strava activity analysis in Databricks
+# Databricks and Delta Lake pipeline for Strava activities
 
-How does my training change with the seasons? I built a three-stage Databricks job to turn a Strava export into Delta tables and a SQL dashboard. About 1,700 activities qualified in my October 2025 export. The dashboard below shows those results. The [sample CSV](sample/activities.csv) contains eight invented rows so you can run the job without sharing an activity history.
+A three-stage Databricks job turns a Strava export into Delta tables and a SQL dashboard. The dashboard below shows about 1,700 qualifying activities from an October 2025 export. The [sample CSV](sample/activities.csv) contains eight synthetic rows for testing the pipeline.
 
 ![Dashboard showing average speed and elevation gain by sport, plus a heatmap of activities by calendar month](img/db.png)
 
-Cycling peaked in August, while March was busiest for Nordic skiing. Walking had the highest average elevation gain per kilometre, about 25 m/km. The heatmap pools all years by calendar month, so it shows seasonality in the recorded activities. It cannot tell us whether I trained more from one year to the next.
+Cycling peaked in August, while March was busiest for Nordic skiing. Walking had the highest average elevation gain per kilometre, about 25 m/km. The heatmap pools all years by calendar month, so it shows seasonal patterns but cannot measure year-over-year changes.
 
 ## Run the job
 
@@ -35,4 +35,4 @@ WHERE sport = 'Run';
 
 Expect two runs and **11.00 km/h**. Each run contributes equally to the mean of 10 and 12 km/h. Dividing the combined distance by the combined moving time would give 11.33 km/h, which gives longer runs more weight. A nonpositive moving time leaves speed null and excludes that speed from the average.
 
-For another export, check the header and units before running. The sample uses the disambiguated names from my export, including `Elapsed Time5` (seconds) and `Distance17` (metres). Dates use English month abbreviations such as `1 Feb 2025, 09:00:00`. Keep personal exports outside this repository.
+For another export, check the header and units before running. The pipeline expects the sample’s column names, including `Elapsed Time5` (seconds) and `Distance17` (metres). Dates use English month abbreviations such as `1 Feb 2025, 09:00:00`. Keep personal exports outside this repository.
