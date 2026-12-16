@@ -1,6 +1,6 @@
 # Time series forecasting
 
-This pipeline uses historical monthly counts from [Statistics Finland](https://pxdata.stat.fi/PxWeb/pxweb/en/StatFin/synt/12dl.px/) to forecast **the number of live births in Finland for each of the next 12 months**.
+This pipeline forecasts **monthly live births in Finland** for the year following the last published count. It uses historical data from Statistics Finland.
 
 **Spark MLlib** fits a regression with a linear trend and a seasonal effect for each month. The pipeline tests whether it predicts births more accurately than using the same month's count last year or its average over recent years.
 
@@ -8,16 +8,20 @@ This pipeline uses historical monthly counts from [Statistics Finland](https://p
 
 ## Data flow
 
-An analyst starts `pipeline.py` after a data release. The script fetches the series, updates `series.sqlite` and publishes a snapshot to Blob Storage. It runs the model comparison locally on the verified snapshot and saves the predictions and scores alongside it. Synapse reads the stored files directly when the analyst runs the scoring query.
+Statistics Finland publishes [annual birth statistics](https://stat.fi/en/statistics/synt) from Finland’s Population Information System. Its public StatFin table [12dl – Live births by month](https://pxdata.stat.fi/PxWeb/pxweb/en/StatFin/StatFin__synt/12dl.px/) gives one national count per month. Each annual update adds a full year of monthly counts.
 
-| Component | Input and output |
+**The analyst starts each run manually** by running `pipeline.py` with the `--statfin` option. The script requests all available years directly from the StatFin API. The same command works for the first forecast and for updates when Statistics Finland adds a year or corrects a count.
+
+| Stage | What happens automatically |
 | --- | --- |
-| `monthly.py` | Fetches monthly birth counts from the StatFin API and checks them against published annual totals, or reads another monthly time series from a CSV. |
-| `monthly.sql` | Defines the SQLite tables and the `annual_changes` view. The importer updates records by series and month and rolls back an import if it leaves gaps. |
-| `publish.py` | Uploads the history, predictions and model scores to private storage and verifies each file by reading it back. The model version and a hash of the history identify each snapshot, so corrections preserve previous forecasts. |
-| `forecast.py` | Evaluates all three methods on historical data and generates monthly predictions with the selected method. |
-| `report.py` | Writes predictions and model errors to separate CSVs and plots the forecast alongside recent observations. |
-| `score_forecast.sql` | Joins an earlier forecast to a later history by month and calculates the mean absolute error across months with observed values. |
+| Download and validation | `monthly.py` reads the API’s JSON response and checks that the 12 monthly counts for each year add up to the published annual total. |
+| Local history | `monthly.py` uses the tables in `monthly.sql` to insert new months and update corrected counts in `series.sqlite`. It rolls back the import if the series has gaps. |
+| Forecast input | `publish.py` uploads the history as `history.csv` to Blob Storage, reads it back and verifies the contents. A change to the history creates a new version, preserving earlier forecasts. |
+| Forecast and results | `forecast.py` runs locally on the verified history. `report.py` produces the chart, monthly predictions and model scores. The pipeline uploads `forecast.csv` and `metrics.csv` alongside `history.csv` and keeps the chart locally. |
+
+**The analyst runs `score_forecast.sql` separately** in Azure Synapse once new counts are available. For example, a forecast based on data through December 2024 predicts January–December 2025. The query matches those predictions to the 2025 counts by month and calculates the mean absolute error.
+
+### Model selection
 
 At up to nine annual cutoffs, each model predicts the following year from earlier observations. The regression and monthly averages use up to five recent years. The pipeline selects the model with the lowest mean absolute error on these validation years. It reserves the final 12 observed months for an independent test, then uses the selected method to forecast the next 12 months.
 
@@ -32,7 +36,7 @@ Repeating last year's values narrowly beat the regression in validation. The mon
 
 ## Setup and run
 
-Choose a private Azure container or the local Azurite emulator. Both examples use the Statistics Finland series. Reuse the same working directory after each release so `series.sqlite` retains earlier observations.
+Choose a private Azure container or the local Azurite emulator. Both commands below fetch birth counts directly from Statistics Finland. Reuse the same working directory on subsequent runs so `series.sqlite` retains earlier observations.
 
 **Local setup**
 
@@ -101,14 +105,14 @@ python 03-time_series_forecasting/monthly.py --input ../orders.csv --series orde
 <details>
 <summary>Check an earlier forecast in Azure Synapse</summary>
 
-After a release adds new months, rerun the pipeline with the same container and series. To try the comparison immediately, use the full StatFin run above and then generate a forecast using observations through December 2024.
+When Statistics Finland adds another year of birth counts, rerun the pipeline with the same container and series. To try the comparison immediately, use the full StatFin run above and then generate a forecast using observations through December 2024.
 
 ```sh
 python 03-time_series_forecasting/pipeline.py --statfin --work-dir ../analytics-data \
   --account "$ACCOUNT" --container "$CONTAINER" --through 2024-12
 ```
 
-This backtest uses the current release, including any corrections. Its folder starts with `backtest-2024-12-`. The full history stays intact. The same command works with Azurite if you omit `--account` and `--container`.
+This backtest uses the counts currently in StatFin, including any corrections. Its folder starts with `backtest-2024-12-`. The full history stays intact. The same command works with Azurite if you omit `--account` and `--container`.
 
 In Synapse Studio, open a SQL script on the built-in serverless pool. Use a Microsoft Entra account with blob read access and [permission to run `OPENROWSET`](https://learn.microsoft.com/en-us/azure/synapse-analytics/sql/develop-openrowset#security).
 
