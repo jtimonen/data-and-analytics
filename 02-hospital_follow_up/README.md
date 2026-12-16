@@ -2,25 +2,28 @@
 
 ## 1. Technologies and skills
 
-**PySpark and Spark SQL** match hospital stays to outpatient visits and calculate 30-day follow-up rates by discharge month. The chart compares the observed rate with the rate we would see if each specialty's share of discharges stayed fixed.
+This project runs **PySpark and Spark SQL** locally to match hospital stays to outpatient visits and calculate 30-day follow-up rates by discharge month. The chart compares the observed rate with the rate we would see if each specialty's share of discharges stayed fixed.
 
 An **outpatient visit** (*avohoitokäynti* / *öppenvårdsbesök*) means receiving care without being admitted to a ward. The records show that a visit took place. They cannot establish whether it was planned as follow-up care.
 
-The `sqlite/` project checks the matches with an independent SQL query and demonstrates how to add a visit field while preserving existing query results.
+The main script is `02-hospital_follow_up/run.py`.
+
+- `report/` contains the chart and monthly counts from the synthetic example. Open it to see the results without running Spark.
+- `sqlite/` provides an optional way to check Spark's matches with a second SQL query and test a database migration.
 
 ## 2. Data flow
 
-The admissions and appointment systems supply separate CSVs with shared person and specialty codes. Each time an analyst starts a local run or a Databricks refresh, Spark processes both exports in full.
+For each analysis, the analyst supplies two complete exports, `stays.csv` from the admissions system and `visits.csv` from the appointment system. Both files must use the same patient identifiers and specialty codes. Running `run.py` without arguments generates synthetic records instead.
 
 | Component | Input and output |
 | --- | --- |
-| `run.py` | Validates both exports. With no arguments it uses `synthetic.py` to generate fictional records in Spark. |
+| `run.py` | Reads the exports or calls `synthetic.py`, validates the records and runs the SQL queries. |
 | `episodes.sql` | A window function finds the next admission. A date range join finds the patient's first completed visit in the same specialty on days 1–30 after discharge and before that admission. |
 | `trend.sql` | Converts counts by month and specialty into observed rates and rates standardised to the first month's specialty mix. |
 
-The calculation includes a stay only if the patient went home and both systems cover the next 30 days. The **follow-up rate** is the percentage of these stays followed by at least one qualifying visit. Each stay counts once, even if several visits follow.
+The calculation includes a stay only if the patient went home and both systems cover the next 30 days. The **follow-up rate** (*osuus kotiutuksista, joita seurasi avohoitokäynti* / *andel utskrivningar som följdes av ett öppenvårdsbesök*) is the percentage of these stays followed by at least one qualifying visit. Each stay counts once, even if several visits follow.
 
-Locally, `chart.py` plots both rates with Matplotlib. In Databricks, `refresh.py` saves monthly counts by specialty to a Delta table and displays the rates in the notebook.
+`run.py` saves one Parquet row per eligible discharge and writes monthly counts and rates to CSV. `chart.py` plots the two rates with Matplotlib.
 
 <details>
 <summary>Compare observed and standardised follow-up rates in the synthetic data</summary>
@@ -38,7 +41,6 @@ In the synthetic data, the observed rate falls from 74% to 64%. Holding the spec
 | Synthetic data | `run.py` | Chart and counts in `report/`, rates and discharge records in `output/` |
 | Stay and appointment exports | `run.py --input-dir` | Chart, rates, counts and discharge records in the chosen output directory |
 | Monthly counts only | `run.py --counts` | `rates.csv` and `rates.png` without patient records. See `report/README.md`. |
-| Databricks volume | `refresh.py` | Counts in `follow_up_monthly`, rates in the notebook |
 
 **Local setup**
 
@@ -93,7 +95,9 @@ SQL
 </details>
 
 <details>
-<summary>Run in Databricks</summary>
+<summary>Optional – run the same queries in Databricks</summary>
+
+If the exports are already in a Databricks workspace, `refresh.py` can run the same matching and rate calculations there. It writes monthly counts by specialty to a Delta table and displays the rates in the notebook.
 
 1. In a workspace with Unity Catalog, upload both CSVs to a restricted volume directory for this snapshot. Use synthetic data for a personal workspace.
 2. Open `02-hospital_follow_up/refresh.py` from the workspace Git folder. Keep `run.py` and the SQL files beside it. Run the first code cell to create the input widgets.
