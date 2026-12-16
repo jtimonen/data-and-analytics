@@ -1,12 +1,10 @@
 # Time series forecasting
 
-## 1. Technologies and skills
-
 **Azure Blob Storage** keeps each 12-month forecast alongside its input data and model scores. Analysts can use **Azure Synapse serverless SQL** to check earlier forecasts against later observations without running the models themselves.
 
 **SQLite** tracks new and corrected observations. **Spark MLlib** fits a regression with a time trend and a separate effect for each calendar month. The pipeline compares this model with two simpler ways to predict seasonal patterns.
 
-## 2. Data flow
+## Data flow
 
 An analyst starts `pipeline.py` after a data release. The script fetches the series, updates `series.sqlite` and publishes a snapshot to Blob Storage. It runs the model comparison locally on the verified snapshot and saves the predictions and scores alongside it. Synapse reads the stored files directly when the analyst runs the scoring query.
 
@@ -30,7 +28,7 @@ Repeating last year's values narrowly beat the regression in validation. The mon
 
 </details>
 
-## 3. Setup and run
+## Setup and run
 
 Choose a private Azure container or the local Azurite emulator. Both examples use the Statistics Finland series. Reuse the same working directory after each release so `series.sqlite` retains earlier observations.
 
