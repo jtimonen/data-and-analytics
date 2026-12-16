@@ -18,7 +18,7 @@ from publish import put_verified, storage, validate_location
 from report import write_report
 
 
-def refresh(args, spark):
+def refresh(args, spark, *, through=None):
     """Use one series key for full refreshes, corrections and incremental updates."""
     if args.statfin:
         name, source, rows = "statfin-12dl", STATFIN, fetch_births()
@@ -31,6 +31,13 @@ def refresh(args, spark):
     with closing(sqlite3.connect(args.work_dir / "series.sqlite")) as db:
         history, changed = load(db, name, source, rows, min_months=MIN_HISTORY)
     print(f"{name}: {len(history)} months, {changed} inserted or updated")
+    if through is not None:
+        months = [month for month, _ in history]
+        if through not in months or months.index(through) + 1 < MIN_HISTORY or through == months[-1]:
+            raise ValueError("Choose a recorded month with at least 48 months of history and later observations")
+        # Backtests use the current release, which can include retrospective corrections.
+        history = history[:months.index(through) + 1]
+        title += " (backtest)"
 
     output = StringIO()
     writer = csv.writer(output, lineterminator="\n")
@@ -39,6 +46,8 @@ def refresh(args, spark):
     payload = output.getvalue().encode("utf-8")
     # A model revision must never overwrite forecasts made from the same history.
     version = "mllib-v1-" + sha256(payload).hexdigest()[:16]
+    if through is not None:
+        version = f"backtest-{through}-{version}"
     prefix = f"monthly/{name}/{version}"
     result = args.work_dir / name / version
     with storage(args.account, args.container) as client:
@@ -71,6 +80,7 @@ def main():
     parser.add_argument("--work-dir", required=True, type=Path, help="Database and forecast directory")
     parser.add_argument("--account", help="Azure storage account, omit for local Azurite")
     parser.add_argument("--container", help="Existing private Azure container")
+    parser.add_argument("--through", metavar="YYYY-MM", help="Backtest using only history through this month")
     args = parser.parse_args()
     if args.statfin and args.series is not None:
         parser.error("--statfin supplies its own series name")
@@ -79,7 +89,7 @@ def main():
         parser.error("Choose a --series of up to 63 lowercase letters, digits, hyphens or underscores")
     validate_location(args.account, args.container)
     with local_session() as spark:
-        refresh(args, spark)
+        refresh(args, spark, through=args.through)
 
 
 if __name__ == "__main__":

@@ -1,45 +1,30 @@
-# Check discharge matches with SQLite
+# Check the discharge matches with SQLite
 
-`follow_up.sql` implements the same matching rules as Spark's `episodes.sql`. The pipeline tests compare the two queries on the same synthetic patient histories, one discharge at a time.
+`make extract` uses this independent query to verify the Spark result for every discharge in the public example. Both queries must identify the same first emergency visit and agree on the time to each event.
 
-## Run the query
+`schema.sql` indexes each patient's admissions and emergency department (ED) visits by time. A visit can have no admission ID. If it has one, a foreign key requires that admission to belong to the same patient. `returns.sql` searches these indexes for the next admission and the first qualifying ED visit.
 
-Use Python 3 with SQLite 3.37 or newer. From the repository root, run the query against a temporary database built from `schema.sql` and `sample.sql`.
+## Inspect the query plan
 
-```sh
-python3 02-hospital_follow_up/sqlite/run.py
-python3 02-hospital_follow_up/sqlite/run.py --explain
-```
-
-The first command prints one CSV row per eligible discharge. An empty `first_visit_day` means no visit qualified. The second prints the query plan so you can check how SQLite uses the index on completed visits.
-
-To query an existing database matching `schema.sql`, supply the last date covered by both stays and visits. This command opens the database read-only and saves the matches to `../episodes.csv`.
+To run the SQLite check on its own, use Python 3.12 with SQLite 3.37 or newer. From the repository root, fetch only the public PhysioNet demo files into a temporary directory.
 
 ```sh
-python3 02-hospital_follow_up/sqlite/run.py --database ../clinic.sqlite --observed-through 2026-06-30 > ../episodes.csv
+DIR=$(mktemp -d)
+curl -fsSL https://physionet.org/files/mimic-iv-demo/2.2/hosp/admissions.csv.gz -o "$DIR/admissions.csv.gz"
+curl -fsSL https://physionet.org/files/mimic-iv-ed-demo/2.2/ed/edstays.csv.gz -o "$DIR/edstays.csv.gz"
+python3 02-hospital_follow_up/sqlite/run.py --input-dir "$DIR" --explain
+python3 02-hospital_follow_up/sqlite/run.py --input-dir "$DIR" --save-db "$DIR/returns.sqlite"
 ```
 
-## Add remote and in-person visits
+Look for `admission_times` and `ed_times` in the plan. The second command prints totals and saves a database for the migration below. Omit `--save-db` to keep the database in memory.
 
-`migrate.py` adds an optional `modality` column to `visits`. The `completed_by_modality` view groups older visits under `unknown`. Existing inserts that name the original columns still work.
+## Add arrival transport
 
-Run the migration on a temporary database to verify that `follow_up.sql` returns the same rows before and after the change.
+The original query needs only identifiers and timestamps from the ED table. To study how patients arrived, `migrate.py` adds a nullable `arrival_transport` column and fills it from the same extract.
 
 ```sh
-python3 02-hospital_follow_up/sqlite/migrate.py
+python3 02-hospital_follow_up/sqlite/migrate.py --database "$DIR/returns.sqlite" --input-dir "$DIR"
+sqlite3 -readonly "$DIR/returns.sqlite" 'SELECT arrival_transport, count(*) FROM edstays GROUP BY arrival_transport'
 ```
 
-To upgrade an existing database **in place**, supply its path. A failed foreign-key check rolls back the migration. Rerunning it leaves a version 2 database unchanged.
-
-```sh
-python3 02-hospital_follow_up/sqlite/migrate.py --database ../clinic.sqlite
-```
-
-<details>
-<summary>Test the matching rules and migration</summary>
-
-```sh
-python3 -m unittest discover -s 02-hospital_follow_up/sqlite -v
-```
-
-</details>
+If stay IDs, patient links or arrival times differ, the transaction rolls back. Repeating the migration leaves an upgraded database unchanged. `test_returns.py` checks that the original queries and inserts still work.

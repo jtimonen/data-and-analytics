@@ -1,37 +1,26 @@
--- SQLite enforces foreign keys per connection. Enable them before BEGIN.
 PRAGMA foreign_keys = ON;
 
-CREATE TABLE persons (
-    person_id TEXT PRIMARY KEY
+-- Canonical timestamps sort chronologically in both timeline indexes.
+CREATE TABLE admissions (
+    subject_id           TEXT NOT NULL,
+    hadm_id              TEXT PRIMARY KEY,
+    admittime            TEXT NOT NULL CHECK (datetime(admittime, '+0 seconds') IS admittime),
+    dischtime            TEXT NOT NULL CHECK (datetime(dischtime, '+0 seconds') IS dischtime),
+    discharge_location   TEXT,
+    hospital_expire_flag INTEGER NOT NULL CHECK (hospital_expire_flag IN (0, 1)),
+    CHECK (admittime <= dischtime),
+    UNIQUE (subject_id, hadm_id)
 ) STRICT;
 
-CREATE TABLE specialties (
-    specialty TEXT PRIMARY KEY,
-    name_fi   TEXT NOT NULL UNIQUE
+CREATE TABLE edstays (
+    subject_id TEXT NOT NULL,
+    hadm_id    TEXT,
+    stay_id    TEXT PRIMARY KEY,
+    intime     TEXT NOT NULL CHECK (datetime(intime, '+0 seconds') IS intime),
+    -- An ED visit can end without admission. A recorded link must match the patient.
+    FOREIGN KEY (subject_id, hadm_id) REFERENCES admissions(subject_id, hadm_id)
 ) STRICT;
 
--- Canonical ISO dates sort chronologically. Normalizing with +0 days also
--- catches impossible dates such as 2025-02-29. IS rejects failed parses.
-CREATE TABLE stays (
-    episode_id    TEXT PRIMARY KEY,
-    person_id     TEXT NOT NULL REFERENCES persons,
-    specialty     TEXT NOT NULL REFERENCES specialties,
-    admitted_on   TEXT NOT NULL CHECK (date(admitted_on, '+0 days') IS admitted_on),
-    discharged_on TEXT NOT NULL CHECK (date(discharged_on, '+0 days') IS discharged_on),
-    destination   TEXT NOT NULL CHECK (destination IN ('home', 'transfer')),
-    CHECK (admitted_on <= discharged_on)
-) STRICT;
-
-CREATE TABLE visits (
-    visit_id   INTEGER PRIMARY KEY,
-    person_id  TEXT NOT NULL REFERENCES persons,
-    specialty  TEXT NOT NULL REFERENCES specialties,
-    visited_on TEXT NOT NULL CHECK (date(visited_on, '+0 days') IS visited_on),
-    status     TEXT NOT NULL CHECK (status IN ('completed', 'cancelled'))
-) STRICT;
-
-CREATE INDEX stays_timeline ON stays (person_id, admitted_on, episode_id);
-CREATE INDEX visits_completed ON visits (person_id, specialty, visited_on)
-    WHERE status = 'completed';
-
+CREATE INDEX admission_times ON admissions(subject_id, admittime, hadm_id);
+CREATE INDEX ed_times ON edstays(subject_id, intime, stay_id, hadm_id);
 PRAGMA user_version = 1;

@@ -1,118 +1,64 @@
-# Follow-up after hospital discharge
+# Hospital returns after discharge
 
 ## 1. Technologies and skills
 
-This project runs **PySpark and Spark SQL** locally to match hospital stays to outpatient visits and calculate 30-day follow-up rates by discharge month. The chart compares the observed rate with the rate we would see if each specialty's share of discharges stayed fixed.
+**PySpark and Spark SQL** combine hospital admissions and emergency department visits to measure how often patients return within 30 days of going home. Counting readmissions alone misses emergency visits that end without admission. Adding both totals counts some discharges twice.
 
-An **outpatient visit** (*avohoitokäynti* / *öppenvårdsbesök*) means receiving care without being admitted to a ward. The records show that a visit took place. They cannot establish whether it was planned as follow-up care.
-
-The main script is `02-hospital_follow_up/run.py`.
-
-- `report/` contains the chart and monthly counts from the synthetic example. Open it to see the results without running Spark.
-- `sqlite/` provides an optional way to check Spark's matches with a second SQL query and test a database migration.
+The query runs where the tables are stored. Spark can distribute the joins across a cluster and return a small summary. The public example is small enough for **SQLite**, which checks every match with an independent query.
 
 ## 2. Data flow
 
-For each analysis, the analyst supplies two complete exports, `stays.csv` from the admissions system and `visits.csv` from the appointment system. Both files must use the same patient identifiers and specialty codes. Running `run.py` without arguments generates synthetic records instead.
+The analysis starts with two tables in a Spark catalog. An analyst with access to both runs the query inside the data platform. The platform controls who can read the source records and the result. The job needs no patient files on the analyst's computer.
 
-| Component | Input and output |
+| Source table | What it records |
 | --- | --- |
-| `run.py` | Reads the exports or calls `synthetic.py`, validates the records and runs the SQL queries. |
-| `episodes.sql` | A window function finds the next admission. A date range join finds the patient's first completed visit in the same specialty on days 1–30 after discharge and before that admission. |
-| `trend.sql` | Converts counts by month and specialty into observed rates and rates standardised to the first month's specialty mix. |
+| `admissions` | One hospital stay per admission ID, including admission and discharge times and where the patient went next. |
+| `edstays` | One emergency department visit (*päivystyskäynti* / *jourbesök*) per visit ID. A visit can have no admission ID. |
 
-The calculation includes a stay only if the patient went home and both systems cover the next 30 days. The **follow-up rate** (*osuus kotiutuksista, joita seurasi avohoitokäynti* / *andel utskrivningar som följdes av ett öppenvårdsbesök*) is the percentage of these stays followed by at least one qualifying visit. Each stay counts once, even if several visits follow.
+`run.py` checks for duplicate IDs, invalid times and visits linked to another patient's admission. `episodes.sql` then finds the first readmission (*uusi sairaalahoitojakso* / *återinskrivning*) within 30 days of each live discharge home, including home health care.
 
-`run.py` saves one Parquet row per eligible discharge and writes monthly counts and rates to CSV. `chart.py` plots the two rates with Matplotlib.
+A patient can have several stays. The query matches visits by patient and time, starting just after discharge and ending at the next admission or 30 days, whichever comes first. An emergency visit at the time of readmission counts. A visit linked to the original stay does not.
 
-<details>
-<summary>Compare observed and standardised follow-up rates in the synthetic data</summary>
+Spark keeps one row per discharge during the calculation. The job writes a new table of counts by discharge destination, with separate columns for an emergency visit only, readmission only, both or neither.
 
-![Observed and standardised follow-up rates by discharge month](report/follow_up.png)
+**Public example.** The [MIMIC-IV sample](report/) contains deidentified records from one US hospital. Of 148 discharges home, 31 were followed by an emergency visit and 31 by a readmission. Only 23 had both. Returns to other hospitals may be missing.
 
-In the synthetic data, the observed rate falls from 74% to 64%. Holding the specialty mix fixed, the rate rises from 74% to 79%.
-
-</details>
+![30-day outcomes for 148 discharges. Eight emergency visits only, eight readmissions only, 23 both and 109 neither recorded.](report/returns.png)
 
 ## 3. Setup and run
 
-| Starting point | What to run | Where to look |
-| --- | --- | --- |
-| Synthetic data | `run.py` | Chart and counts in `report/`, rates and discharge records in `output/` |
-| Stay and appointment exports | `run.py --input-dir` | Chart, rates, counts and discharge records in the chosen output directory |
-| Monthly counts only | `run.py --counts` | `rates.csv` and `rates.png` without patient records. See `report/README.md`. |
+### Reproduce the public example
 
-**Local setup**
+In a GitHub repository where you can run workflows, choose **Actions → Test data pipelines → Run workflow**. Download `hospital-returns` from the completed run for the counts and chart. This workflow accepts only the two public datasets.
 
-Use Python 3.12 and JDK 17 or 21 with `JAVA_HOME` set. Spark runs on your computer without a subscription. From the repository root, install the Spark and plotting dependencies in `requirements.txt` and run the synthetic example.
+The runner calls `demo.py` to fetch the public MIMIC-IV v2.2 files directly from PhysioNet, verify their SHA-256 checksums and register temporary Spark tables. The same analysis runs against those tables. Before `chart.py` draws the chart, the code in `sqlite/` independently checks each discharge, visit and elapsed time. Only `report/returns.csv` and `report/returns.png` are saved.
+
+On pushes and pull requests, the workflow runs automatically and compares the new counts with the committed CSV.
+
+<details>
+<summary>Run the public example on your computer</summary>
+
+Use Python 3.12 with SQLite 3.37 or newer, JDK 17 or 21 with `JAVA_HOME` set, and internet access. From the repository root, run
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r 02-hospital_follow_up/requirements.txt
-python 02-hospital_follow_up/run.py
+make extract
 ```
 
-Open `report/follow_up.png` inside `02-hospital_follow_up/` to compare the two curves. Check `output/rates.csv` for exact percentages and `report/follow_up.csv` for counts by specialty.
-
-**Run with new exports**
-
-Place both complete UTF-8 exports in `../incoming/` with the following headers in order. Use YYYY-MM-DD dates, `home` or `transfer` for destination and `completed` or `cancelled` for status.
-
-| File | Header |
-| --- | --- |
-| `stays.csv` | `person_id,episode_id,specialty,admitted_on,discharged_on,destination` |
-| `visits.csv` | `person_id,specialty,visited_on,status` |
-
-Set `--observed-through` to the last date covered by both exports and choose a new output directory for each run. Keep source records and the person-level Parquet files in restricted storage outside Git.
-
-```sh
-python 02-hospital_follow_up/run.py --input-dir ../incoming --observed-through 2026-06-30 --output-dir ../results
-```
-
-In `../results/`, `episodes/` contains one Parquet row per eligible discharge, including those without a visit. `follow_up.csv` groups the counts by month and specialty. If any discharges qualify, the script also writes `rates.csv` and plots the two monthly rates in `rates.png`.
-
-<details>
-<summary>Export the files from the SQLite database</summary>
-
-For a database matching `sqlite/schema.sql`, the SQLite CLI can export both tables in one read transaction. The first row supplies the CSV header even when there are no visits. Use a fresh input directory.
-
-```sh
-mkdir -m 700 ../incoming && sqlite3 -readonly -bail ../clinic.sqlite <<'SQL'
-.mode csv
-.headers off
-BEGIN;
-.once ../incoming/stays.csv
-SELECT 'person_id', 'episode_id', 'specialty', 'admitted_on', 'discharged_on', 'destination'
-UNION ALL SELECT person_id, episode_id, specialty, admitted_on, discharged_on, destination FROM stays;
-.once ../incoming/visits.csv
-SELECT 'person_id', 'specialty', 'visited_on', 'status'
-UNION ALL SELECT person_id, specialty, visited_on, status FROM visits;
-COMMIT;
-SQL
-```
+`make test` runs the repository's offline tests and also needs the dependencies in `03-time_series_forecasting/requirements.txt`. The hospital tests cover time boundaries, overlapping stays, invalid records, database migrations and the columns written to the result table.
 
 </details>
 
-<details>
-<summary>Optional – run the same queries in Databricks</summary>
+### Run against existing MIMIC-IV tables
 
-If the exports are already in a Databricks workspace, `refresh.py` can run the same matching and rate calculations there. It writes monthly counts by specialty to a Delta table and displays the rates in the notebook.
-
-1. In a workspace with Unity Catalog, upload both CSVs to a restricted volume directory for this snapshot. Use synthetic data for a personal workspace.
-2. Open `02-hospital_follow_up/refresh.py` from the workspace Git folder. Keep `run.py` and the SQL files beside it. Run the first code cell to create the input widgets.
-3. Set `input_dir` to the directory under `/Volumes/`, `observed_through` to the coverage date and `report_schema` to a writable `catalog.schema`.
-4. Run the remaining cells. The notebook replaces `follow_up_monthly` in that schema and displays both rates. If no discharge qualifies, the table stays unchanged.
-
-</details>
-
-<details>
-<summary>Check code changes locally</summary>
-
-`test_pipeline.py` checks matching rules, input validation, saved files and agreement with SQLite. `test_trend.py` checks specialty weights and months with a missing specialty.
+Use a Spark 4 environment connected to the catalog that holds both tables. Run from the repository root in that environment. Replace the names below with two readable tables from the same extract and a new table in a schema where you can create results.
 
 ```sh
-python -m unittest discover -s 02-hospital_follow_up -v
+spark-submit --files 02-hospital_follow_up/episodes.sql \
+  02-hospital_follow_up/run.py \
+  --admissions mimic.admissions --edstays mimic.edstays --output mimic.returns_22
 ```
 
-</details>
+Read the counts in the same environment with `SELECT * FROM mimic.returns_22`. For a new extract, use a fresh output name. The job refuses to overwrite a previous result. The public download and SQLite comparison run only in `demo.py`.

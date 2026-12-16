@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from forecast import local_session
 from pipeline import refresh
+from publish import storage
 
 
 class PipelineTest(unittest.TestCase):
@@ -40,6 +41,19 @@ class PipelineTest(unittest.TestCase):
             self.assertIn("2024-12,170.0", (corrected / "history.csv").read_text())
             with (corrected / "forecast.csv").open() as file:
                 self.assertEqual(next(csv.DictReader(file))["month"], "2025-02")
+
+            backtest = refresh(args, spark, through="2024-12")
+            self.assertTrue(backtest.name.startswith("backtest-2024-12-"))
+            with storage(None, None) as container:
+                def read_blob(version, filename):
+                    name = f"monthly/{args.series}/{version.name}/{filename}"
+                    return container.download_blob(name).readall()
+
+                self.assertEqual(read_blob(first, "forecast.csv"), (first / "forecast.csv").read_bytes())
+                self.assertEqual(read_blob(corrected, "history.csv"), (corrected / "history.csv").read_bytes())
+                past = read_blob(backtest, "history.csv")
+                self.assertIn(b"2024-12,170.0", past)
+                self.assertNotIn(b"2025-01", past)
 
 
 if __name__ == "__main__":

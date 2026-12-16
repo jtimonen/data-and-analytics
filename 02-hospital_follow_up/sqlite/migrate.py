@@ -1,73 +1,62 @@
-"""Add optional visit modality to a database created with schema.sql."""
+"""Backfill arrival transport in a saved SQLite database from its original ED extract."""
 
 import argparse
 from contextlib import closing
+import csv
 from pathlib import Path
 import sqlite3
 
-from run import CUTOFF, QUERY, database
+if __package__:
+    from .run import EDSTAYS, records
+else:
+    from run import EDSTAYS, records
 
 
-def upgrade(db):
-    """Apply the schema change and its version number in a single transaction."""
+def upgrade(db, input_dir):
     db.execute("PRAGMA foreign_keys = ON")
     db.execute("BEGIN IMMEDIATE")
     with db:
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (1, 2):
-            raise ValueError(f"Unexpected schema version {version}")
-        columns = [row[1] for row in db.execute("PRAGMA table_info(visits)")]
-        expected = ["visit_id", "person_id", "specialty", "visited_on", "status"]
-        if version == 2:
-            expected.append("modality")
-        if columns != expected:
-            raise ValueError("Unexpected visits schema")
-        if version == 2:
+        columns = [row[1] for row in db.execute("PRAGMA table_info(edstays)")]
+        if version == 2 and columns == EDSTAYS.split(",") + ["arrival_transport"]:
             return False
+        if version != 1 or columns != EDSTAYS.split(","):
+            raise ValueError("Unexpected database version or ED schema")
 
-        db.execute("""
-            ALTER TABLE visits ADD COLUMN modality TEXT
-            CHECK (modality IS NULL OR modality IN ('remote', 'in_person'))
+        # A duplicate, missing or mismatched stay makes the entire migration unsafe.
+        db.execute("""CREATE TEMP TABLE arrivals (
+            subject_id TEXT, hadm_id TEXT, stay_id TEXT PRIMARY KEY, intime TEXT,
+            arrival_transport TEXT
+        ) STRICT""")
+        loaded = db.executemany("INSERT INTO arrivals VALUES (?,?,?,?,?)",
+                                records(input_dir, "edstays", EDSTAYS + ",arrival_transport"))
+        db.execute("ALTER TABLE edstays ADD COLUMN arrival_transport TEXT")
+        matched = db.execute("""
+            UPDATE edstays AS e SET arrival_transport = a.arrival_transport
+            FROM arrivals AS a
+            WHERE a.stay_id = e.stay_id AND a.subject_id = e.subject_id
+              AND a.hadm_id IS e.hadm_id AND a.intime = e.intime
         """)
-        db.execute("""
-            CREATE VIEW completed_by_modality AS
-            SELECT substr(visited_on, 1, 7) AS month,
-                   coalesce(modality, 'unknown') AS channel,
-                   count(*) AS completed
-            FROM visits
-            WHERE status = 'completed'
-            GROUP BY month, channel
-        """)
+        total = db.execute("SELECT count(*) FROM edstays").fetchone()[0]
+        if loaded.rowcount != total or matched.rowcount != total:
+            raise ValueError("Supply the original ED extract for this database")
+        db.execute("DROP TABLE temp.arrivals")
         db.execute("PRAGMA user_version = 2")
-        if db.execute("PRAGMA foreign_key_check").fetchone():
-            raise sqlite3.IntegrityError("Foreign key violation during migration")
         return True
-
-
-def migrate_file(path):
-    """Open only an existing database. Never load sample records into it."""
-    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db:
-        return upgrade(db)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path, help="update this SQLite file in place")
+    parser.add_argument("--database", type=Path, required=True)
+    parser.add_argument("--input-dir", type=Path, required=True)
     args = parser.parse_args()
-    if args.database is not None:
-        print("Applied version 2" if migrate_file(args.database) else "Already at version 2")
-        return
-
-    with database() as db:
-        before = db.execute(QUERY, CUTOFF).fetchall()
-        upgrade(db)
-        if db.execute(QUERY, CUTOFF).fetchall() != before:
-            raise RuntimeError("The migration changed the rows returned by follow_up.sql")
-        print(f"Sample database upgraded. follow_up.sql returned the same {len(before)} rows.")
+    uri = args.database.resolve().as_uri() + "?mode=rw"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        print("Applied version 2" if upgrade(db, args.input_dir) else "Already at version 2")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (sqlite3.Error, ValueError) as error:
+    except (OSError, sqlite3.Error, csv.Error, ValueError) as error:
         raise SystemExit(str(error)) from error

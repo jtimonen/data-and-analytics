@@ -1,6 +1,6 @@
 name: Test data pipelines
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 permissions:
   contents: read
@@ -27,4 +27,12 @@ jobs:
       - run: python -m pip install -r 03-time_series_forecasting/requirements.txt -r 02-hospital_follow_up/requirements.txt
       - run: make test
       - run: make extract
-      - run: git diff --exit-code -- 02-hospital_follow_up/report/follow_up.csv
+      - run: git diff --exit-code -- 02-hospital_follow_up/report/returns.csv
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: hospital-returns
+          if-no-files-found: error
+          path: |
+            02-hospital_follow_up/report/returns.csv
+            02-hospital_follow_up/report/returns.png

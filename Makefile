@@ -8,7 +8,7 @@ endif
 .PHONY: extract test
 
 extract:
-	$(PYTHON) 02-hospital_follow_up/run.py
+	$(PYTHON) 02-hospital_follow_up/demo.py
 
 test:
 	$(PYTHON) -m unittest discover -s 01-workout_analytics -v

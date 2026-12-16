@@ -9,3 +9,8 @@ spark-warehouse/
 metastore_db/
 derby.log
 02-hospital_follow_up/output/
+admissions.csv*
+edstays.csv*
+episodes.csv
+*.sqlite
+*.sqlite-*

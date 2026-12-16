@@ -1,58 +1,81 @@
-"""Export one row per eligible discharge from a SQLite database."""
+"""Check 30-day hospital returns using SQLite and the two MIMIC-IV source tables."""
 
 import argparse
+from contextlib import closing
 import csv
-from contextlib import closing, contextmanager
-from datetime import date
+import gzip
 from pathlib import Path
 import sqlite3
-import sys
 
 HERE = Path(__file__).resolve().parent
-QUERY = (HERE / "follow_up.sql").read_text(encoding="utf-8")
-CUTOFF = {"observed_through": "2025-07-30"}
+QUERY = (HERE / "returns.sql").read_text(encoding="utf-8")
+ADMISSIONS = "subject_id,hadm_id,admittime,dischtime,discharge_location,hospital_expire_flag"
+EDSTAYS = "subject_id,hadm_id,stay_id,intime"
 
 
-@contextmanager
-def database(path=":memory:"):
-    """Build the small synthetic database for local runs and regression tests."""
-    with closing(sqlite3.connect(path)) as db:
+def records(folder, table, columns):
+    files = [folder / f"{table}{ext}" for ext in (".csv", ".csv.gz")]
+    matches = [path for path in files if path.is_file()]
+    if len(matches) != 1:
+        raise ValueError(f"Supply exactly one {table}.csv or {table}.csv.gz")
+    path = matches[0]
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file, strict=True)
+        fields = columns.split(",")
+        if any((reader.fieldnames or []).count(field) != 1 for field in fields):
+            raise ValueError(f"{path.name} requires {columns}")
+        for row in reader:
+            if None in row or None in row.values():
+                raise ValueError(f"Wrong column count in {path.name} at line {reader.line_num}")
+            yield tuple(row[name] or None for name in fields)
+
+
+def load(db, input_dir):
+    db.executescript((HERE / "schema.sql").read_text(encoding="utf-8"))
+    with db:
+        db.executemany(f"INSERT INTO admissions ({ADMISSIONS}) VALUES (?,?,?,?,?,?)",
+                       records(input_dir, "admissions", ADMISSIONS))
+        db.executemany(f"INSERT INTO edstays ({EDSTAYS}) VALUES (?,?,?,?)",
+                       records(input_dir, "edstays", EDSTAYS))
+
+
+def episodes(input_dir: Path):
+    """Yield one row per eligible discharge without persisting the source tables."""
+    with closing(sqlite3.connect(":memory:")) as db:
         db.row_factory = sqlite3.Row
-        for script in ("schema.sql", "sample.sql"):
-            db.executescript((HERE / script).read_text(encoding="utf-8"))
-        yield db
-
-
-def episodes():
-    """Return one record per eligible home discharge for comparison with Spark."""
-    with database() as db:
-        return [dict(row) for row in db.execute(QUERY, CUTOFF)]
-
-
-def read_only(path):
-    return closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True))
+        load(db, input_dir)
+        for row in db.execute(QUERY):
+            yield dict(row)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path, help="existing SQLite file matching schema.sql")
-    parser.add_argument("--observed-through", type=date.fromisoformat, help="last date covered (YYYY-MM-DD)")
-    parser.add_argument("--explain", action="store_true", help="show the SQLite query plan")
+    parser.add_argument("--input-dir", required=True, type=Path)
+    parser.add_argument("--save-db", type=Path, help="retain the tables in a new SQLite file")
+    parser.add_argument("--explain", action="store_true", help="print the query plan instead of totals")
     args = parser.parse_args()
-    if args.database and not args.observed_through:
-        parser.error("--database requires --observed-through")
-    cutoff = {"observed_through": args.observed_through.isoformat()} if args.observed_through else CUTOFF
-    with read_only(args.database) if args.database else database() as db:
+    with closing(sqlite3.connect(":memory:")) as db:
+        load(db, args.input_dir)
+        if args.save_db:
+            args.save_db.touch(mode=0o600, exist_ok=False)
+            with closing(sqlite3.connect(args.save_db)) as saved:
+                db.backup(saved)
         if args.explain:
-            for step in db.execute("EXPLAIN QUERY PLAN " + QUERY, cutoff):
+            for step in db.execute("EXPLAIN QUERY PLAN " + QUERY):
                 print(step[3])
-            return
-
-        rows = db.execute(QUERY, cutoff)
-        writer = csv.writer(sys.stdout)
-        writer.writerow(column[0] for column in rows.description)
-        writer.writerows(rows)
+        else:
+            sql = QUERY.rstrip().removesuffix(";")
+            total, ed, admitted, both = db.execute(f"""
+                SELECT count(*), count(ed_stay_id), count(hours_to_readmission),
+                       count(*) FILTER (WHERE ed_stay_id IS NOT NULL AND hours_to_readmission IS NOT NULL)
+                FROM ({sql})
+            """).fetchone()
+            print(f"{total} discharges, {ed} with an ED visit, {admitted} with a readmission, {both} with both")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, sqlite3.Error, csv.Error, ValueError) as error:
+        raise SystemExit(str(error)) from error

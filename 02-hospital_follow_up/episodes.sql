@@ -1,35 +1,27 @@
--- Sequence all stays before filtering. A transfer or later admission can
--- close a prior episode even if it cannot be an index discharge itself.
-WITH sequenced AS (
-    SELECT *,
-           lead(admitted_on) OVER (
-               PARTITION BY person_id ORDER BY admitted_on, episode_id
-           ) AS next_admitted_on
-    FROM {stays}
-),
-eligible AS (
-    SELECT *,
-           date_add(discharged_on, 30) AS window_end
-    FROM sequenced
-    WHERE destination = 'home'
-      AND date_add(discharged_on, 30) <= :observed_through
+-- An overlapping stay may have started before discharge. Search by time
+-- instead of assuming the next row in admission order is a readmission.
+WITH windows AS (
+    SELECT d.subject_id, d.hadm_id, d.discharge_location, d.dischtime,
+           min(n.admittime) AS readmitted
+    FROM {admissions} d
+    LEFT JOIN {admissions} n
+      ON n.subject_id = d.subject_id AND n.hadm_id <> d.hadm_id
+     AND n.admittime > d.dischtime
+     AND n.admittime <= d.dischtime + INTERVAL 30 DAYS
+    WHERE d.hospital_expire_flag = '0' AND d.discharge_location IN ('HOME', 'HOME HEALTH CARE')
+    GROUP BY d.subject_id, d.hadm_id, d.discharge_location, d.dischtime
+), arrivals AS (
+    SELECT w.*, e.stay_id, e.intime,
+           row_number() OVER (PARTITION BY w.hadm_id ORDER BY e.intime, e.stay_id) AS visit_number
+    FROM windows w
+    LEFT JOIN {edstays} e
+      ON e.subject_id = w.subject_id
+     AND (e.hadm_id IS NULL OR e.hadm_id <> w.hadm_id)
+     AND e.intime > w.dischtime
+     AND e.intime <= coalesce(w.readmitted, w.dischtime + INTERVAL 30 DAYS)
 )
-SELECT e.person_id,
-       e.episode_id,
-       date_format(e.discharged_on, 'yyyy-MM') AS discharge_month,
-       e.specialty,
-       datediff(e.discharged_on, e.admitted_on) AS stay_days,
-       CASE WHEN e.next_admitted_on <= e.window_end
-            THEN datediff(e.next_admitted_on, e.discharged_on)
-       END AS next_admission_day,
-       min(datediff(v.visited_on, e.discharged_on)) AS first_visit_day
-FROM eligible e
-LEFT JOIN {visits} v
-       ON v.person_id = e.person_id
-      AND v.specialty = e.specialty
-      AND v.status = 'completed'
-      AND v.visited_on > e.discharged_on
-      AND v.visited_on <= e.window_end
-      AND (e.next_admitted_on IS NULL OR v.visited_on < e.next_admitted_on)
-GROUP BY e.person_id, e.episode_id, e.specialty, e.admitted_on,
-         e.discharged_on, e.next_admitted_on, e.window_end
+SELECT subject_id, hadm_id, discharge_location, stay_id AS ed_stay_id,
+       round((unix_seconds(intime) - unix_seconds(dischtime)) / 3600.0D, 6) AS hours_to_ed,
+       round((unix_seconds(readmitted) - unix_seconds(dischtime)) / 3600.0D, 6) AS hours_to_readmission
+FROM arrivals
+WHERE visit_number = 1
