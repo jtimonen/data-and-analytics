@@ -1,4 +1,4 @@
-"""Link stays and visits from CSV files, or run the built-in synthetic dataset."""
+"""Report on stays and visits, monthly counts or the built-in synthetic dataset."""
 
 import argparse
 import csv
@@ -100,6 +100,45 @@ def monthly_rates(counts: DataFrame) -> DataFrame:
     return counts.sparkSession.sql((HERE / "trend.sql").read_text(encoding="utf-8"), counts=counts)
 
 
+def read_counts(spark: SparkSession, path: Path) -> DataFrame:
+    """Validate a previously exported aggregate report before applying specialty weights."""
+    counts = spark.read.csv(str(path), header=True, mode="FAILFAST", escape='"')
+    if counts.columns != REPORT_COLUMNS:
+        raise ValueError(f"Expected CSV header {','.join(REPORT_COLUMNS)}")
+    for field in ("eligible", "followed_up"):
+        counts = counts.withColumn(field, F.when(
+            F.col(field).rlike("^[0-9]+$"), F.expr(f"try_cast({field} AS BIGINT)")
+        ))
+    if not counts.take(1) or counts.where(
+        "discharge_month IS NULL OR discharge_month NOT RLIKE '^[0-9]{4}-(0[1-9]|1[0-2])$' "
+        "OR discharge_month LIKE '0000-%' "
+        "OR specialty IS NULL OR trim(specialty) = '' "
+        "OR eligible IS NULL OR eligible <= 0 "
+        "OR followed_up IS NULL OR followed_up NOT BETWEEN 0 AND eligible"
+    ).take(1):
+        raise ValueError("Supply valid monthly counts with a positive denominator")
+    if counts.groupBy("discharge_month", "specialty").count().where("count > 1").take(1):
+        raise ValueError("Expected one row per month and specialty")
+    return counts
+
+
+def write_rates(counts: DataFrame, csv_path: Path, chart_path: Path) -> None:
+    """Collect just one row per month. Both local outputs use the same Spark result."""
+    from chart import plot_rates
+
+    trend = monthly_rates(counts)
+    rows = trend.collect()
+    if not rows:
+        print("No eligible discharges to plot.")
+        return
+    with csv_path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file, lineterminator="\n")
+        writer.writerow(trend.columns)
+        writer.writerows(rows)
+    plot_rates(rows, chart_path)
+    print(f"Monthly rates saved to {csv_path} and {chart_path}")
+
+
 def write_episodes(episodes: DataFrame, destination: Path, *, overwrite: bool = False) -> None:
     """Reject schema drift and unexpected source annotations before writing Parquet."""
     if episodes.dtypes != EPISODE_SCHEMA:
@@ -133,6 +172,7 @@ def run(spark: SparkSession, input_dir: Path | None, observed_through: date,
         stays, visits = sources(spark)
         destination = HERE / "output" / "episodes"
         report = HERE / "report" / "follow_up.csv"
+        chart = report.with_suffix(".png")
     else:
         if input_dir is None or output_dir is None:
             raise ValueError("Supply both input and output directories")
@@ -141,6 +181,7 @@ def run(spark: SparkSession, input_dir: Path | None, observed_through: date,
         stays, visits = read_sources(spark, input_dir)
         destination = output_dir / "episodes"
         report = output_dir / "follow_up.csv"
+        chart = output_dir / "rates.png"
 
     episodes = extract(stays, visits, observed_through)
     if output_dir is not None:
@@ -154,22 +195,32 @@ def run(spark: SparkSession, input_dir: Path | None, observed_through: date,
     ).show()
     counts = summarize(stored)
     write_report(counts, report)
-    monthly_rates(counts).show()
+    write_rates(counts, destination.parent / "rates.csv", chart)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input-dir", type=Path, help="directory with stays.csv and visits.csv")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--input-dir", type=Path, help="directory with stays.csv and visits.csv")
+    source.add_argument("--counts", type=Path, help="monthly counts CSV to plot directly")
     parser.add_argument("--observed-through", type=date.fromisoformat, help="coverage end (YYYY-MM-DD)")
-    parser.add_argument("--output-dir", type=Path, help="new directory for Parquet and CSV outputs")
+    parser.add_argument("--output-dir", type=Path, help="new directory for local outputs")
     args = parser.parse_args()
-    if any(vars(args).values()) and not all(vars(args).values()):
+    if args.counts:
+        if not args.output_dir or args.observed_through:
+            parser.error("Supply --counts with --output-dir only")
+    elif any(vars(args).values()) and not (args.input_dir and args.observed_through and args.output_dir):
         parser.error("Supply --input-dir, --observed-through and --output-dir together")
     if args.output_dir and args.output_dir.exists():
         parser.error("Choose a new --output-dir")
     spark = local_session()
     try:
-        run(spark, args.input_dir, args.observed_through or CUTOFF, args.output_dir)
+        if args.counts:
+            counts = read_counts(spark, args.counts)
+            args.output_dir.mkdir(parents=True, mode=0o700, exist_ok=False)
+            write_rates(counts, args.output_dir / "rates.csv", args.output_dir / "rates.png")
+        else:
+            run(spark, args.input_dir, args.observed_through or CUTOFF, args.output_dir)
     finally:
         spark.stop()
 

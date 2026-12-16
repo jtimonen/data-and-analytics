@@ -4,13 +4,13 @@
 
 **PySpark and Spark SQL** link hospital stays to outpatient visits to measure 30-day follow-up. A patient can have several stays and visits, so the query uses a window function and a date range join to count each eligible discharge once.
 
-The local pipeline saves one row per eligible discharge in **Parquet**. The Databricks notebook publishes monthly counts to **Delta Lake**. Tests compare Spark results with an independent **SQLite** query for selected patient histories. **R** plots the observed rate alongside a rate standardised for specialty mix.
+The local pipeline saves one row per eligible discharge in **Parquet**. The Databricks notebook publishes monthly counts to **Delta Lake**. Both use the same SQL to calculate rates. Tests compare selected patient histories against an independent **SQLite** query.
 
 ## 2. Data flow
 
 1. **Export the records.** Export stays from the admissions system and visits from the appointment system as two CSVs. Both need shared person and specialty codes. Supply the last date covered by both systems so late reporting cannot be mistaken for missed visits.
 2. **Match events.** `episodes.sql` finds the first completed visit in the same specialty on days 1–30 after discharge home. A new admission closes the window early. Discharges without a visit stay in the denominator. The report excludes discharges less than 30 days before the coverage date because a visit might still occur.
-3. **Compare months.** `run.py` counts eligible discharges and those with a visit. A shift toward specialties with lower follow-up rates can make the overall rate fall even when each specialty improves. `trend.sql` and `follow_up.R` also calculate the rate with the first month's specialty mix held fixed.
+3. **Compare months.** A shift toward specialties with lower follow-up rates can make the overall rate fall even when each specialty improves. `trend.sql` calculates both the observed rate and the rate with the first month's specialty mix held fixed. Locally, Matplotlib draws the chart from these monthly results.
 
 <details>
 <summary>Report preview</summary>
@@ -25,21 +25,16 @@ In the synthetic data, the observed rate falls from 74% to 64%. Holding the spec
 
 ### Run locally
 
-Use Python 3.12 and JDK 17 or 21 with `JAVA_HOME` set. Spark runs on your computer without a subscription. For the chart, install R and the two packages below. Run from the repository root.
+Use Python 3.12 and JDK 17 or 21 with `JAVA_HOME` set. Spark runs on your computer without a subscription. Run from the repository root.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r 02-hospital_follow_up/requirements.txt
-Rscript -e 'install.packages(c("ggplot2", "ragg"), repos="https://cloud.r-project.org")'
-```
-
-With no arguments, Spark generates synthetic records, writes Parquet to `02-hospital_follow_up/output/episodes/` and saves monthly counts in `02-hospital_follow_up/report/`. The second command produces the chart and rates.
-
-```sh
 python 02-hospital_follow_up/run.py
-Rscript 02-hospital_follow_up/follow_up.R 02-hospital_follow_up/report/follow_up.csv ../rates.png > ../rates.csv
 ```
+
+With no arguments, the script generates synthetic records. Inside `02-hospital_follow_up/`, it writes the Parquet extract and `rates.csv` to `output/` and the monthly counts and chart to `report/`.
 
 ### Run with new exports
 
@@ -54,8 +49,9 @@ For each refresh, set the coverage date and choose a new output directory. Keep 
 
 ```sh
 python 02-hospital_follow_up/run.py --input-dir ../incoming --observed-through 2026-06-30 --output-dir ../results
-Rscript 02-hospital_follow_up/follow_up.R ../results/follow_up.csv ../results/rates.png > ../results/rates.csv
 ```
+
+The new directory contains `episodes/` (Parquet), `follow_up.csv` (counts by specialty), `rates.csv` (monthly rates) and `rates.png`. To regenerate the chart from counts alone, see `report/`.
 
 <details>
 <summary>Export the files from the SQLite database</summary>

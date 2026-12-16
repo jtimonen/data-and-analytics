@@ -1,5 +1,6 @@
 """Reconcile the Spark extract with the SQLite example and boundary cases."""
 
+import csv
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,7 +9,8 @@ import unittest
 from pyspark.sql import functions as F
 
 from run import (
-    CUTOFF, HERE, extract, local_session, read_sources, run, summarize, write_episodes, write_report,
+    CUTOFF, HERE, extract, local_session, read_counts, read_sources, run, summarize, write_episodes,
+    write_report,
 )
 from sqlite.run import episodes as sqlite_episodes
 from synthetic import sources
@@ -55,9 +57,28 @@ class FollowUpTest(unittest.TestCase):
                 "2031-02,allergy,1,0\n"
             )
             self.assertEqual((output / "follow_up.csv").read_text(), expected)
+            with (output / "rates.csv").open(newline="", encoding="utf-8") as file:
+                first, second = csv.DictReader(file)
+            self.assertEqual(float(first["observed_pct"]), 100)
+            self.assertEqual(float(first["standardised_pct"]), 100)
+            self.assertEqual(float(second["observed_pct"]), 0)
+            self.assertEqual(second["standardised_pct"], "")
+            self.assertTrue((output / "rates.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
             with self.assertRaises(FileExistsError):
                 run(self.spark, root, date(2031, 4, 30), output)
             self.assertEqual((output / "follow_up.csv").read_text(), expected)
+
+    def test_import_only_complete_unique_monthly_counts(self):
+        counts = read_counts(self.spark, HERE / "report/follow_up.csv")
+        self.assertEqual(counts.orderBy("discharge_month", "specialty").collect(),
+                         summarize(self.cohort).collect())
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "counts.csv"
+            for rows in ("2025-01,a,2,1\n" * 2, "2025-01,a,2,3", "2025-01,a,0,0",
+                         "2025-13,a,2,1", "2025-01,a,2.5,1"):
+                with self.subTest(rows=rows), self.assertRaises(ValueError):
+                    path.write_text("discharge_month,specialty,eligible,followed_up\n" + rows)
+                    read_counts(self.spark, path)
 
     def test_external_csv_validation(self):
         with TemporaryDirectory() as tmp:

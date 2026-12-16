@@ -2,33 +2,33 @@
 
 ## 1. Technologies and skills
 
-**Azure Blob Storage** keeps each version of a monthly series alongside its forecast. **Python and SQLite** handle imports and corrections. **R** compares seasonal models on past years and forecasts the next 12 months.
+**Azure Blob Storage** keeps each version of a time series with its forecast and model scores. **SQLite** handles corrections. **Spark MLlib** fits a regression with a time trend and a separate effect for each calendar month. The pipeline checks whether it predicts the next 12 months more accurately than two simple alternatives.
 
 ## 2. Data flow
 
 1. **Collect the observations.** Python requests [monthly birth statistics](https://pxdata.stat.fi/PxWeb/pxweb/en/StatFin/synt/12dl.px/) from the Statistics Finland API and checks that each year's counts add up to its published total. The pipeline also accepts a CSV from a reporting system.
 2. **Apply revisions.** An agency can revise a figure months after publication. SQLite identifies each observation by series and month so a correction replaces the old value. A gap in the combined history rolls back the import.
-3. **Publish the history.** `publish.py` uploads the complete series to a private container and reads it back to verify the bytes. A hash of the history determines the storage path. A correction produces a new version while an unchanged import reuses the previous one.
-4. **Forecast from the stored data.** `forecast.R` runs on the same computer as Python. It compares last year's values, monthly averages and a seasonal trend model. It holds back the last year to measure error on data unseen during model selection, then refits on the full history. Python uploads the forecast CSV and saves the chart locally.
+3. **Store a snapshot.** `publish.py` uploads the complete history to a private container and verifies the bytes on readback. The model version and a hash of the history determine the path. A correction creates a new version. A retry reuses the same files.
+4. **Compare forecasts.** `forecast.py` runs locally in PySpark. At each of up to nine annual cutoffs it predicts the next year using only earlier observations. It compares MLlib regression with repeating last year and averaging each calendar month. The regression and averages use up to five recent years so older trends carry less weight.
+5. **Select and test.** The lowest mean absolute error across those cutoffs wins. The final 12 observed months stay out of model selection, providing a separate test. The pipeline then uses the latest observations to forecast the next year and uploads the forecast and scores.
 
 <details>
 <summary>Forecast preview</summary>
 
 ![Monthly live births in Finland and the 12-month forecast from the published history](forecast.png)
 
-The chart shows mean absolute error in births per month.
+Repeating last year's values narrowly beat the regression in validation. The monthly averages performed best in the final year. Keeping that year separate shows how the selected method fared on unseen data.
 
 </details>
 
 ## 3. Setup and run
 
-Use Python 3.12 with SQLite 3.37 or newer and R. Run the commands from the repository root.
+Use Python 3.12 with SQLite 3.37 or newer and JDK 17 or 21 with `JAVA_HOME` set. Run from the repository root.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r 03-time_series_forecasting/requirements.txt
-Rscript -e 'install.packages(c("ggplot2", "ragg"), repos="https://cloud.r-project.org")'
 ```
 
 ### Run with Microsoft Azure
@@ -44,7 +44,7 @@ python 03-time_series_forecasting/pipeline.py --statfin --work-dir ../analytics-
   --account "$ACCOUNT" --container "$CONTAINER"
 ```
 
-3. Open the directory printed by the command. It contains `history.csv`, `forecast.csv` and `forecast.png`. In the container, look for the two CSVs under `monthly/statfin-12dl/<version>/`.
+3. Open the directory printed by the command. It contains `history.csv`, `forecast.csv`, `metrics.csv` and `forecast.png`. In the container, look for the three CSVs under `monthly/statfin-12dl/<version>/`.
 
 After each release, rerun the Python command with the same working directory so it updates `series.sqlite`. A scheduler on the computer running Python can invoke the same command with an authenticated Azure CLI session.
 

@@ -8,16 +8,17 @@ from io import StringIO
 from pathlib import Path
 import re
 import sqlite3
-import subprocess
 from tempfile import TemporaryDirectory
 
 from azure.core.exceptions import AzureError
 
+from forecast import MIN_HISTORY, forecast, local_session
 from monthly import STATFIN, fetch_births, load, read_csv
 from publish import put_verified, storage, validate_location
+from report import write_report
 
 
-def refresh(args):
+def refresh(args, spark):
     """Use one series key for full refreshes, corrections and incremental updates."""
     if args.statfin:
         name, source, rows = "statfin-12dl", STATFIN, fetch_births()
@@ -28,7 +29,7 @@ def refresh(args):
 
     args.work_dir.mkdir(exist_ok=True, parents=True)
     with closing(sqlite3.connect(args.work_dir / "series.sqlite")) as db:
-        history, changed = load(db, name, source, rows, min_months=48)
+        history, changed = load(db, name, source, rows, min_months=MIN_HISTORY)
     print(f"{name}: {len(history)} months, {changed} inserted or updated")
 
     output = StringIO()
@@ -36,7 +37,8 @@ def refresh(args):
     writer.writerow(["month", "value"])
     writer.writerows(history)
     payload = output.getvalue().encode("utf-8")
-    version = sha256(payload).hexdigest()[:16]
+    # A model revision must never overwrite forecasts made from the same history.
+    version = "mllib-v1-" + sha256(payload).hexdigest()[:16]
     prefix = f"monthly/{name}/{version}"
     result = args.work_dir / name / version
     with storage(args.account, args.container) as client:
@@ -45,17 +47,16 @@ def refresh(args):
         with TemporaryDirectory(dir=args.work_dir) as tmp:
             snapshot = Path(tmp) / "history.csv"
             snapshot.write_bytes(stored)
-            chart = Path(tmp) / "forecast.png"
-            forecast = Path(tmp) / "forecast.csv"
-            with forecast.open("wb") as file:
-                subprocess.run([
-                    "Rscript", "--vanilla", str(Path(__file__).with_name("forecast.R")),
-                    str(snapshot), str(chart), title,
-                ], stdout=file, check=True)
-            status, _ = put_verified(client, f"{prefix}/forecast.csv", forecast.read_bytes(), "text/csv")
-            print(f"{status} and verified {prefix}/forecast.csv")
+            observed = read_csv(snapshot)
+            fit = forecast(spark, observed)
+            print(f"Selected {fit.selected} by validation MAE. Final year MAE: "
+                  f"{fit.holdout[fit.selected]:.4g}")
+            write_report(Path(tmp), title, observed, fit)
+            for filename in ("metrics.csv", "forecast.csv"):
+                status, _ = put_verified(client, f"{prefix}/{filename}", (Path(tmp) / filename).read_bytes())
+                print(f"{status} and verified {prefix}/{filename}")
             result.mkdir(parents=True, exist_ok=True)
-            for path in (snapshot, forecast, chart):
+            for path in Path(tmp).iterdir():
                 path.replace(result / path.name)
     print(f"Forecast and chart: {result.resolve()}")
     return result
@@ -77,11 +78,12 @@ def main():
                        or args.series == "statfin-12dl"):
         parser.error("Choose a --series of up to 63 lowercase letters, digits, hyphens or underscores")
     validate_location(args.account, args.container)
-    refresh(args)
+    with local_session() as spark:
+        refresh(args, spark)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, sqlite3.Error, csv.Error, ValueError, AzureError, subprocess.CalledProcessError) as error:
+    except (OSError, sqlite3.Error, csv.Error, ValueError, AzureError) as error:
         raise SystemExit(str(error)) from error

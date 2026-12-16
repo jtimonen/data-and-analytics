@@ -1,24 +1,26 @@
-# Monthly follow-up rates in R
+# Monthly follow-up rates
 
 ## 1. Technologies and skills
 
-**R and ggplot2** compare an observed rate with a directly standardised rate. Fixing the specialty mix helps distinguish changes in follow-up within specialties from changes in the groups being compared.
+**Spark SQL** calculates observed and standardised rates. **Matplotlib** plots the same monthly results that PySpark exports to CSV. The chart can be regenerated without access to individual records.
 
 ## 2. Data flow
 
 The PySpark job writes `follow_up.csv` with monthly counts by specialty. The **follow-up rate** (*osuus kotiutuksista, joita seurasi avohoitokäynti* / *andel utskrivningar som följdes av ett öppenvårdsbesök*) is the share of eligible discharges followed by a completed **outpatient visit** (*avohoitokäynti* / *öppenvårdsbesök*) in the same specialty within 30 days, before readmission.
 
-`follow_up.R` uses each month's actual counts for the observed rate and the first month's specialty proportions for the adjusted rate. If a reference specialty is missing later, the adjusted rate is unavailable for that month.
+`trend.sql` weights each specialty by its share of discharges in the first month. This shows how the rate would change if the mix stayed fixed. If a reference specialty is missing later, the adjusted rate is unavailable for that month.
 
 ![Observed and standardised monthly rates for the included synthetic data](follow_up.png)
 
 ## 3. Setup and run
 
-Use R with **ggplot2** and **ragg**. Run from the repository root with the included CSV or regenerate it first with `python 02-hospital_follow_up/run.py` in the PySpark environment.
+Use Python 3.12 and JDK 17 or 21 with `JAVA_HOME` set. From the repository root, run the following to plot the included synthetic counts in a new directory.
 
 ```sh
-Rscript -e 'install.packages(c("ggplot2", "ragg"), repos="https://cloud.r-project.org")'
-Rscript 02-hospital_follow_up/follow_up.R 02-hospital_follow_up/report/follow_up.csv ../rates.png > ../rates.csv
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r 02-hospital_follow_up/requirements.txt
+python 02-hospital_follow_up/run.py --counts 02-hospital_follow_up/report/follow_up.csv --output-dir ../rates
 ```
 
-For another reporting period, substitute the monthly CSV from that run. The PNG and CSV contain the same two series.
+Open `../rates/rates.png` and `../rates/rates.csv`. For another reporting period, use the `follow_up.csv` from that run and choose a new output directory. Running `python 02-hospital_follow_up/run.py` without arguments rebuilds this folder's CSV and chart from synthetic records.
