@@ -1,8 +1,10 @@
 # Time series forecasting
 
-**Azure Blob Storage** keeps each 12-month forecast alongside its input data and model scores. Analysts can use **Azure Synapse serverless SQL** to check earlier forecasts against later observations without running the models themselves.
+This pipeline uses historical monthly counts from [Statistics Finland](https://pxdata.stat.fi/PxWeb/pxweb/en/StatFin/synt/12dl.px/) to forecast **the number of live births in Finland for each of the next 12 months**.
 
-**SQLite** tracks new and corrected observations. **Spark MLlib** fits a regression with a time trend and a separate effect for each calendar month. The pipeline compares this model with two simpler ways to predict seasonal patterns.
+**Spark MLlib** fits a regression with a linear trend and a seasonal effect for each month. The pipeline tests whether it predicts births more accurately than using the same month's count last year or its average over recent years.
+
+**SQLite** tracks new and revised counts. **Azure Blob Storage** preserves each forecast with its input data and model scores. When Statistics Finland publishes new figures, analysts can use **Azure Synapse serverless SQL** to compare past predictions with actual birth counts.
 
 ## Data flow
 
@@ -10,10 +12,10 @@ An analyst starts `pipeline.py` after a data release. The script fetches the ser
 
 | Component | Input and output |
 | --- | --- |
-| `monthly.py` | Downloads [monthly births](https://pxdata.stat.fi/PxWeb/pxweb/en/StatFin/synt/12dl.px/) from Statistics Finland and checks annual totals, or reads a supplied CSV. |
+| `monthly.py` | Fetches monthly birth counts from the StatFin API and checks them against published annual totals, or reads another monthly time series from a CSV. |
 | `monthly.sql` | Defines the SQLite tables and the `annual_changes` view. The importer updates records by series and month and rolls back an import if it leaves gaps. |
 | `publish.py` | Uploads the history, predictions and model scores to private storage and verifies each file by reading it back. The model version and a hash of the history identify each snapshot, so corrections preserve previous forecasts. |
-| `forecast.py` | Compares seasonal regression against two baselines using the stored history. One repeats last year's values. The other averages past values for each calendar month. |
+| `forecast.py` | Evaluates all three methods on historical data and generates monthly predictions with the selected method. |
 | `report.py` | Writes predictions and model errors to separate CSVs and plots the forecast alongside recent observations. |
 | `score_forecast.sql` | Joins an earlier forecast to a later history by month and calculates the mean absolute error across months with observed values. |
 
