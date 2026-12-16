@@ -1,8 +1,6 @@
 # Workout analytics
 
-This **Databricks** pipeline combines historical and recent workouts from Strava, an exercise tracking app. Athletes can see how their mix of sports changes with the seasons and compare recent training hours with their usual workload.
-
-The batch ETL pipeline follows a medallion architecture. **Lakeflow Jobs** runs the PySpark and Spark SQL notebooks, **Delta Lake** stores the raw and validated records, and **Unity Catalog** controls access.
+This **Databricks** pipeline analyzes workouts exported from Strava, an exercise tracking app. The batch ETL pipeline follows a medallion architecture. **Lakeflow Jobs** runs the PySpark and Spark SQL notebooks, **Delta Lake** stores the raw and validated records, and **Unity Catalog** controls access.
 
 ## Data flow
 
