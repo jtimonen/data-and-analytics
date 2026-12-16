@@ -1,7 +1,7 @@
-# Run from the repository root with Rscript analysis/follow_up.R
+# Run from the repository root with Rscript 05_analysis/follow_up.R
 library(ggplot2)
 
-counts <- read.csv("pyspark/report/follow_up.csv")
+counts <- read.csv("02_pyspark/report/follow_up.csv")
 stopifnot(
   !anyNA(counts), !anyDuplicated(counts[c("discharge_month", "specialty")]),
   all(counts$followed_up >= 0 & counts$followed_up <= counts$eligible)
@@ -81,5 +81,5 @@ chart <- ggplot(trend, aes(x = month)) +
     plot.margin = margin(15, 18, 12, 18)
   )
 
-ggsave("analysis/follow_up.png", plot = chart, device = ragg::agg_png,
+ggsave("05_analysis/follow_up.png", plot = chart, device = ragg::agg_png,
        width = 9, height = 4.8, dpi = 192, bg = "white")

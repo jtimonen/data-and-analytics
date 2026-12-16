@@ -8,7 +8,7 @@ import re
 from azure.core.exceptions import ResourceExistsError, ServiceRequestError
 from azure.storage.blob import ContainerClient, ContentSettings
 
-REPORT = Path(__file__).resolve().parents[1] / "pyspark/report/follow_up.csv"
+REPORT = Path(__file__).resolve().parents[1] / "02_pyspark/report/follow_up.csv"
 HEADER = ["discharge_month", "specialty", "eligible", "followed_up"]
 EXPECTED = {
     (f"2025-{month:02d}", specialty)

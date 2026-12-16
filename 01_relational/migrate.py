@@ -5,7 +5,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from relational.run import CUTOFF, QUERY, database
+from run import CUTOFF, QUERY, database
 
 BY_MODALITY = """
     SELECT coalesce(modality, 'unknown') AS channel, count(*) AS completed

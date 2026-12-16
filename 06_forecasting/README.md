@@ -21,7 +21,7 @@ Most of the validation gain came from averaging past years. Adding a trend reduc
 From the repository root, use a standard R installation. The data and all required packages come with R.
 
 ```sh
-Rscript --vanilla forecasting/forecast.R
+Rscript --vanilla 06_forecasting/forecast.R
 ```
 
 The script prints the errors for each year and checks for data leakage by hiding all temperatures after each cutoff and verifying that the predictions stay the same.

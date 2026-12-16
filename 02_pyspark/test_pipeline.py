@@ -1,13 +1,13 @@
 """Reconcile the Spark extract with the SQLite example and boundary cases."""
 
 from datetime import date
+from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
 from pyspark.sql import functions as F
 
-from relational.run import episodes as sqlite_episodes
 from run import CUTOFF, HERE, extract, local_session, summarize, write_episodes, write_report
 from synthetic import sources
 
@@ -27,6 +27,8 @@ class FollowUpTest(unittest.TestCase):
             .orderBy("person_id", "episode_id")
             .collect()
         )
+        # The numbered folder name cannot appear in a Python import statement.
+        sqlite_episodes = import_module("01_relational.run").episodes
         self.assertEqual([row.asDict() for row in rows], sqlite_episodes())
 
     def test_person_and_discharge_totals(self):

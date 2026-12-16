@@ -42,11 +42,11 @@ The migration checks the schema version under a write lock and changes the table
 
 ## Run locally
 
-From the repository root, use Python 3 with SQLite 3.37 or newer. The first command loads `relational/sample.sql` into an in-memory database. The migration uses a temporary database file. Both use the Python standard library.
+From the repository root, use Python 3 with SQLite 3.37 or newer. The first command loads `01_relational/sample.sql` into an in-memory database. The migration uses a temporary database file. Both use the Python standard library.
 
 ```sh
-python3 relational/run.py
-python3 relational/run.py --explain
-python3 -m relational.migrate
-python3 -m unittest discover -s relational -v
+python3 01_relational/run.py
+python3 01_relational/run.py --explain
+python3 01_relational/migrate.py
+python3 -m unittest discover -s 01_relational -v
 ```

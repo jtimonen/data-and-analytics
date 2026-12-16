@@ -38,10 +38,10 @@ In a second terminal, set up Python 3.12 from the repository root. Run the publi
 ```sh
 python3.12 -m venv .venv-azure
 source .venv-azure/bin/activate
-python -m pip install -r azure/requirements.txt
-python -m unittest discover -s azure -v
-python azure/publish.py
-python azure/publish.py
+python -m pip install -r 04_azure/requirements.txt
+python -m unittest discover -s 04_azure -v
+python 04_azure/publish.py
+python 04_azure/publish.py
 ```
 
 The first run reports `Created` and the second reports `Unchanged`. Both download the blob and verify its bytes. If the contents differ, the upload fails and the existing blob stays intact. Stop Azurite with Ctrl+C to discard the local data.
@@ -52,6 +52,6 @@ Before uploading, the publisher checks the four expected columns, the twelve mon
 
 Azurite emulates Blob Storage only. Running the SQL requires an Azure Synapse serverless SQL pool and may incur charges.
 
-1. With anonymous access disabled, upload `pyspark/report/follow_up.csv` to the reporting path above. For the patient query, generate the Parquet files with the PySpark project and upload one run of `pyspark/output/episodes/*.parquet` to the research path.
+1. With anonymous access disabled, upload `02_pyspark/report/follow_up.csv` to the reporting path above. For the patient query, generate the Parquet files with the PySpark project and upload one run of `02_pyspark/output/episodes/*.parquet` to the research path.
 2. Use Microsoft Entra pass-through and grant each reader **Storage Blob Data Reader** for the relevant container. Verify that the reporting identity cannot read the research container.
 3. Replace `<account>` in the relevant SQL file with the storage account name. Run the query with database access and permission for `OPENROWSET`. Compare the output with the figures above.

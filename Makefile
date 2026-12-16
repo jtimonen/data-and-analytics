@@ -8,9 +8,9 @@ endif
 .PHONY: extract test
 
 extract:
-	$(PYTHON) pyspark/run.py
+	$(PYTHON) 02_pyspark/run.py
 
 test:
-	$(PYTHON) -m unittest discover -s relational -v
-	$(PYTHON) -m unittest discover -s azure -v
-	$(PYTHON) -m unittest discover -s pyspark -v
+	$(PYTHON) -m unittest discover -s 01_relational -v
+	$(PYTHON) -m unittest discover -s 04_azure -v
+	$(PYTHON) -m unittest discover -s 02_pyspark -v

@@ -30,8 +30,8 @@ The 6,000 eligible discharges belong to 5,700 patients. A further admission occu
 
 | Output | Contents |
 | --- | --- |
-| `pyspark/output/episodes/` | 6,000 Parquet rows with patient and stay IDs, discharge month, specialty, length of stay and days to readmission and first qualifying visit. |
-| `pyspark/report/follow_up.csv` | 12 rows, one per month and specialty, with counts of eligible discharges and discharges followed by a visit. |
+| `02_pyspark/output/episodes/` | 6,000 Parquet rows with patient and stay IDs, discharge month, specialty, length of stay and days to readmission and first qualifying visit. |
+| `02_pyspark/report/follow_up.csv` | 12 rows, one per month and specialty, with counts of eligible discharges and discharges followed by a visit. |
 
 PySpark removes exact duplicates and stops on conflicting stay IDs, invalid dates or unknown appointment statuses. The export tests check that extra columns and hidden field metadata cannot replace the previous Parquet extract. The CSV writer rejects patient-level columns.
 
@@ -44,9 +44,9 @@ From the repository root on macOS or Linux, run
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r pyspark/requirements.txt
-python pyspark/run.py
-python -m unittest discover -s pyspark -v
+python -m pip install -r 02_pyspark/requirements.txt
+python 02_pyspark/run.py
+python -m unittest discover -s 02_pyspark -v
 ```
 
 The script replaces the local Parquet extract and regenerates the CSV. It prints 5,700 people, 6,000 discharges and 4,140 discharges with a visit.
@@ -56,8 +56,8 @@ The script replaces the local Parquet extract and regenerates the CSV. It prints
 With the same environment active, install the Azure dependencies to include the storage tests. GitHub Actions runs these checks on pushes and pull requests and verifies that the regenerated CSV matches the committed report.
 
 ```sh
-python -m pip install -r azure/requirements.txt
+python -m pip install -r 04_azure/requirements.txt
 make test
 make extract
-git diff --exit-code -- pyspark/report/follow_up.csv
+git diff --exit-code -- 02_pyspark/report/follow_up.csv
 ```

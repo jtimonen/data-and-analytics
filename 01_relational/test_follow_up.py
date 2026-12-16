@@ -1,7 +1,7 @@
 import sqlite3
 import unittest
 
-from relational.run import CUTOFF, QUERY, database, episodes
+from run import CUTOFF, QUERY, database, episodes
 
 
 def first_days(db, cutoff=CUTOFF):

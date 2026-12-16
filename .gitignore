@@ -8,4 +8,4 @@ artifacts/
 spark-warehouse/
 metastore_db/
 derby.log
-pyspark/output/
+02_pyspark/output/

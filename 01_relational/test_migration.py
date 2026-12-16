@@ -1,8 +1,8 @@
 import sqlite3
 import unittest
 
-from relational.migrate import BY_MODALITY, simulate_writers, upgrade
-from relational.run import CUTOFF, QUERY, database
+from migrate import BY_MODALITY, simulate_writers, upgrade
+from run import CUTOFF, QUERY, database
 
 
 class MigrationTest(unittest.TestCase):

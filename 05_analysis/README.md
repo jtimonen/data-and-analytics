@@ -31,10 +31,10 @@ These records cannot tell us whether follow-up was needed or took place elsewher
 
 ## Reproduce the chart
 
-The repository includes the twelve monthly counts by specialty in `pyspark/report/follow_up.csv`. With **ggplot2** and **ragg** installed, run the following command from the repository root.
+The repository includes the twelve monthly counts by specialty in `02_pyspark/report/follow_up.csv`. With **ggplot2** and **ragg** installed, run the following command from the repository root.
 
 ```sh
-Rscript analysis/follow_up.R
+Rscript 05_analysis/follow_up.R
 ```
 
-The script prints both rates for all six months, checks the trends and writes `analysis/follow_up.png`. Spark is only needed to regenerate the input.
+The script prints both rates for all six months, checks the trends and writes `05_analysis/follow_up.png`. Spark is only needed to regenerate the input.
