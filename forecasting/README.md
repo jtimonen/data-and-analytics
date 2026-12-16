@@ -1,8 +1,12 @@
 # Time series forecasting and backtesting in R
 
-The [backtest](forecast.R) compares three models on [R’s Nottingham Castle series](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/nottem.html), 240 monthly average temperatures from 1920–1939, converted to Celsius.
+At Nottingham Castle, a model using seasonal patterns and a linear trend predicted the monthly temperatures of 1939 with an average absolute error of **0.848 °C**. Repeating the previous year's temperatures gave an error of **0.944 °C**.
 
-Each December from 1929 through 1937, the backtest fits the models to all observations available so far and forecasts the next twelve months. The model with the lowest mean absolute error (MAE) across the 108 forecasts advances to a final comparison with the seasonal baseline on the held-out year, 1939.
+## Selecting a model before seeing 1939
+
+R’s built-in `nottem` series contains 240 monthly average temperatures from 1920 to 1939. The script converts them to Celsius. Each December from 1929 through 1937, it fits three models using observations up to that point and predicts the next twelve months.
+
+The model with the lowest mean absolute error (MAE) across 108 predictions advances to the 1939 comparison against the baseline. This leaves the final year out of model selection.
 
 | Forecast | Validation MAE | 1939 holdout MAE |
 | --- | ---: | ---: |
@@ -12,4 +16,12 @@ Each December from 1929 through 1937, the backtest fits the models to all observ
 
 Most of the validation gain came from averaging past years. Adding a trend reduced MAE by just **0.024 °C**. A single station and twelve holdout months give limited evidence about performance elsewhere.
 
-Run `Rscript --vanilla forecasting/forecast.R` from the repository root with a standard R installation. The [script](forecast.R) checks that hiding all temperatures after each cutoff leaves its predictions unchanged.
+## Run locally
+
+From the repository root, use a standard R installation. The data and all required packages come with R.
+
+```sh
+Rscript --vanilla forecasting/forecast.R
+```
+
+The script prints the errors for each year and checks for data leakage by hiding all temperatures after each cutoff and verifying that the predictions stay the same.

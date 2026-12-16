@@ -1,6 +1,6 @@
 # Direct standardisation and visualisation in R
 
-In this **fictional cohort**, 740 of 1,000 eligible home discharges in January had a recorded outpatient visit within 30 days. By June, only 640 did.
+In this fictional hospital dataset, 740 of 1,000 January discharges home were followed by an outpatient visit within 30 days. In June, that figure fell to 640 of 1,000. **Both specialties saw their own follow-up rates rise.**
 
 ![Recorded 30-day follow-up falls from 74% to 64%. Holding the specialty mix at January levels gives 79% in June.](follow_up.png)
 
@@ -9,7 +9,7 @@ In this **fictional cohort**, 740 of 1,000 eligible home discharges in January h
 | Cardiology | 640 / 800 (80%) | 255 / 300 (85%) | +5 percentage points |
 | Neurology | 100 / 200 (50%) | 385 / 700 (55%) | +5 percentage points |
 
-Cardiology had the higher rate in both months. Its share of discharges fell from 80% to 30%, giving neurology more weight in the overall rate. This reversal is an example of [Simpson’s paradox](https://plato.stanford.edu/entries/paradox-simpson/).
+Cardiology had the higher rate in both months. Its share of discharges fell from 80% to 30%, giving neurology more weight in the overall rate. This reversal is an example of Simpson’s paradox.
 
 ## Standardising to a fixed specialty mix
 
@@ -20,8 +20,16 @@ Cardiology had the higher rate in both months. Its share of discharges fell from
 | Observed | 0.30 × 85% + 0.70 × 55% | **64%** |
 | Standardised to January | 0.80 × 85% + 0.20 × 55% | **79%** |
 
-The observed rate describes the actual mix of discharges. The standardised rate compares months at a fixed specialty mix. Neither measure establishes whether follow-up was indicated or delivered elsewhere. The [extraction rules](../pyspark/episodes.sql) count each eligible discharge once when a completed same-specialty visit occurs on days 1–30 before the next admission.
+The observed rate describes what happened in June. The standardised rate estimates what June’s rate would have been if the two specialties had accounted for the same shares of discharges as in January.
+
+Both measures count a discharge once if the patient completed a visit in the same specialty on days 1–30, before any readmission. These records cannot tell us whether follow-up was needed or took place elsewhere.
 
 ## Reproduce the chart
 
-Run `Rscript analysis/follow_up.R` from the repository root with **ggplot2** and **ragg** installed. The [script](follow_up.R) uses the [12 aggregate rows](../pyspark/report/follow_up.csv), checks the reported trends and writes the PNG. Spark is only needed to regenerate the input.
+The repository includes the twelve monthly counts by specialty in `pyspark/report/follow_up.csv`. With **ggplot2** and **ragg** installed, run the following command from the repository root.
+
+```sh
+Rscript analysis/follow_up.R
+```
+
+The script prints both rates for all six months, checks the trends and writes `analysis/follow_up.png`. Spark is only needed to regenerate the input.
