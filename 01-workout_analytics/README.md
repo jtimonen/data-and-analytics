@@ -24,7 +24,7 @@ Even a well-formed JSON can technically have a problem such as reporting more ti
 
 The dashboard compares average speed and elevation gain relative to distance across running, walking, cycling and Nordic skiing. Its heatmap groups workouts by calendar month across all years.
 
-The read-only `exploration.ipynb` notebook compares average weekly moving hours over four complete weeks with the preceding twelve. If a number looks surprising, the notebook shows individual workouts, their source files and the reasons Silver excluded any records.
+`exploration.ipynb` lets you manually inspect data and debug the pipeline at each stage. If a workout is missing from a Gold report, you can check whether Bronze loaded its source file and whether Silver excluded the record.
 
 <details>
 <summary>Dashboard preview</summary>
@@ -61,7 +61,7 @@ If the export has repeated column names, the script selects elapsed time in seco
 
 1. In **Jobs & Pipelines**, open the job, select **Run now** and check **Runs** for three successful tasks.
 2. The first time, download `dashboard.lvdash.json` to your computer, choose **Dashboards → Import dashboard from file** and select a SQL warehouse. On subsequent runs, refresh the dashboard.
-3. For the weekly report and data quality checks, open `exploration.ipynb` on Python compute with Matplotlib and select **Run all**.
+3. To inspect the data, open `exploration.ipynb` on Python compute with Matplotlib. Run cells individually to investigate a specific stage or select **Run all** to review the full pipeline and weekly report.
 
 ### Add recent workouts
 
