@@ -2,7 +2,7 @@
 
 ## 1. Technologies and skills
 
-**Databricks** turns workout logs into training reports using a batch ETL pipeline. The medallion architecture separates ingestion, validation and reporting. **Lakeflow Jobs** coordinates PySpark and Spark SQL notebooks, **Delta Lake** stores raw and validated records, and **Unity Catalog** controls access.
+An example **Databricks** project, turning workout exports from *Strava* into training reports using a batch ETL pipeline. Uses the medallion architecture, separating data ingestion, validation and reporting. **Lakeflow Jobs** coordinates PySpark and Spark SQL notebooks, **Delta Lake** stores raw and validated records, and **Unity Catalog** controls access.
 
 | File | When to use it |
 | --- | --- |
@@ -20,9 +20,9 @@
 
 ## 2. Data flow
 
-**Strava** is an app for recording exercise. An archive supplies historical workouts as CSV. For subsequent updates, `deliver.py` can request recent workouts as JSON from the Strava API. The script runs on the athlete's computer and sends seven fields through the Databricks CLI, leaving routes and notes behind.
+*Strava* is an app for recording exercise. An archive supplies historical workouts as CSV. For subsequent updates, `deliver.py` can request recent workouts as JSON from the Strava API. The script runs on the athlete's computer and sends seven fields through the Databricks CLI, leaving routes and notes behind.
 
-**The job runs on demand.** A delivery alone leaves the file in `/Volumes/workouts_demo/bronze/landing/`. With optional automation, a scheduler runs the sender and a separate file arrival trigger starts **Demo job**. Once started, the job runs all three notebooks in `pipeline/` in sequence.
+**The job runs on demand.** A delivery alone leaves the file in `/Volumes/workouts_demo/bronze/landing/`. With optional automation, a scheduler runs the sender and a separate file arrival trigger starts *Demo job*. Once started, the job runs all three notebooks in `pipeline/` in sequence.
 
 | Automatic stage | Input and output |
 | --- | --- |
