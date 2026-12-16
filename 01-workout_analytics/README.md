@@ -1,6 +1,6 @@
 # Workout analytics
 
-An example **Databricks** project, turning workout exports from *Strava* into training reports using a batch ETL pipeline. Uses the medallion architecture, separating data ingestion, validation and reporting. **Lakeflow Jobs** coordinates PySpark and Spark SQL notebooks, **Delta Lake** stores raw and validated records, and **Unity Catalog** controls access.
+An example **Databricks** project, turning workout exports from *Strava* into training reports using a batch ETL pipeline. Uses the medallion architecture, separating data ingestion, validation and reporting. **Lakeflow Jobs** coordinates PySpark and Spark SQL notebooks (bronze, silver, gold), **Delta Lake** stores raw and validated records, and **Unity Catalog** controls access.
 
 ## Data flow
 
@@ -10,9 +10,9 @@ An example **Databricks** project, turning workout exports from *Strava* into tr
 
 | Automatic stage | Input and output |
 | --- | --- |
-| Bronze · `01_bronze_load_py.ipynb` | PySpark appends new rows to `bronze.activities_raw`. The sender hashes file contents so Bronze recognises retries by filename. |
-| Silver · `02_silver_sql.ipynb` | `silver.activity_checks` records validation issues. Matching IDs and measurements collapse to one row in `silver.activities`. Conflicting valid records stop publication. |
-| Gold · `03_gold_sql.ipynb` | Four SQL views summarise the validated runs, walks, rides and Nordic ski sessions. |
+| `01_bronze_load_py.ipynb` | PySpark appends new rows to `bronze.activities_raw`. The sender hashes file contents so Bronze recognises retries by filename. |
+| `02_silver_sql.ipynb` | `silver.activity_checks` records validation issues. Matching IDs and measurements collapse to one row in `silver.activities`. Conflicting valid records stop publication. |
+| `03_gold_sql.ipynb` | Four SQL views summarise the validated runs, walks, rides and Nordic ski sessions. |
 
 Even well-formed JSON can report more time moving than the workout lasted. Silver excludes these rows. It also normalises timestamps to UTC so a workout in both the archive and a later API response counts once.
 
