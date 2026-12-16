@@ -1,22 +1,8 @@
 # Workout analytics
 
-## 1. Technologies and skills
+## 1. Summary
 
 An example **Databricks** project, turning workout exports from *Strava* into training reports using a batch ETL pipeline. Uses the medallion architecture, separating data ingestion, validation and reporting. **Lakeflow Jobs** coordinates PySpark and Spark SQL notebooks, **Delta Lake** stores raw and validated records, and **Unity Catalog** controls access.
-
-| File | When to use it |
-| --- | --- |
-| `dashboard.lvdash.json` | Compare speed and climbing across sports and see which months are busiest. |
-| `exploration.ipynb` | Investigate a missing workout, inspect unusual distances or compare recent training hours with a longer baseline. |
-
-<details>
-<summary>Dashboard preview</summary>
-
-![Speed and elevation by sport, with a heatmap of workouts by calendar month](img/db.png)
-
-`img/db.png` shows an example workspace. An elevation ratio of 0.01 means 10 metres of climbing per kilometre.
-
-</details>
 
 ## 2. Data flow
 
@@ -103,3 +89,20 @@ python -m unittest discover -s 01-workout_analytics -v
 ```
 
 </details>
+
+## Dashboard and exploration notebook
+
+| File | When to use it |
+| --- | --- |
+| `dashboard.lvdash.json` | Compare speed and climbing across sports and see which months are busiest. |
+| `exploration.ipynb` | Investigate a missing workout, inspect unusual distances or compare recent training hours with a longer baseline. |
+
+<details>
+<summary>Dashboard preview</summary>
+
+![Speed and elevation by sport, with a heatmap of workouts by calendar month](img/db.png)
+
+`img/db.png` shows an example workspace. An elevation ratio of 0.01 means 10 metres of climbing per kilometre.
+
+</details>
+
