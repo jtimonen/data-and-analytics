@@ -1,6 +1,8 @@
-# Databricks and Delta Lake pipeline for Strava activities
+# Batch ETL with Databricks and Delta Lake
 
-A three-stage Databricks job turns a Strava export into Delta tables and a SQL dashboard. The dashboard below shows about 1,700 qualifying activities from an October 2025 export. The [sample CSV](sample/activities.csv) contains eight synthetic rows for testing the pipeline.
+This batch ETL pipeline uses the **medallion architecture** to separate raw data, cleaned records and reporting views. PySpark loads a Strava CSV into a Delta table. SQL then removes duplicate activities, calculates speed and elevation gain per kilometre, and builds views for a dashboard.
+
+The dashboard below shows about 1,700 qualifying activities from an October 2025 export. The [sample CSV](sample/activities.csv) contains eight synthetic rows for testing the pipeline.
 
 ![Dashboard showing average speed and elevation gain by sport, plus a heatmap of activities by calendar month](img/db.png)
 
@@ -17,9 +19,9 @@ Use a Databricks workspace with Unity Catalog and permission to create the demo 
 
 | Stage | Responsibility | Output in `workouts_demo` |
 | --- | --- | --- |
-| [Bronze · PySpark](pipeline/01_bronze_load_py.ipynb) | Read quoted, multiline CSV fields as text, normalize headers and check required columns | `bronze.activities_raw` |
-| [Silver · SQL](pipeline/02_silver_sql.ipynb) | Select four sports, cast measurements, remove duplicates and calculate speed and elevation gain per distance | `silver.activities` |
-| [Gold · SQL](pipeline/03_gold_sql.ipynb) | Summarize activities by sport and month, rank the top 100 by moving time | `gold.summary_by_sport`, `gold.summary_by_month`, `gold.longest_activities` |
+| [Ingestion (Bronze)](pipeline/01_bronze_load_py.ipynb) | Read quoted, multiline CSV fields as text, normalize headers and check required columns | `bronze.activities_raw` |
+| [Cleaning (Silver)](pipeline/02_silver_sql.ipynb) | Select four sports, cast measurements, remove duplicates and calculate speed and elevation gain per distance | `silver.activities` |
+| [Reporting (Gold)](pipeline/03_gold_sql.ipynb) | Summarize activities by sport and month, rank the top 100 by moving time | `gold.summary_by_sport`, `gold.summary_by_month`, `gold.longest_activities` |
 
 ![Lakeflow job with the Bronze, Silver and Gold tasks in sequence](img/job.png)
 
