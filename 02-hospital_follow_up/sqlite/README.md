@@ -2,21 +2,19 @@
 
 ## 1. Technologies and skills
 
-**SQLite** checks the hospital follow-up results independently of Spark. The code covers primary and foreign keys, date constraints, indexing, query plans and a backward-compatible schema migration.
+**SQLite** independently matches each eligible discharge to the first qualifying outpatient visit. The resulting CSV lets you check Spark's matches one discharge at a time. The code covers primary and foreign keys, date constraints, indexing, query plans and a backward-compatible schema migration.
 
 ## 2. Data flow
 
 An application writes admissions and appointments into separate tables. `schema.sql` links them through people and specialties. That allows a patient to have multiple visits without duplicating a hospital stay.
 
-`run.py` opens a database read-only and runs `follow_up.sql`. The query orders stays by admission date, then looks up the earliest completed visit before readmission. A partial index restricts that lookup to completed visits. Each eligible discharge produces one CSV row, even when there is no visit.
+`run.py` opens an existing database read-only and runs `follow_up.sql`. The query orders stays by admission date, then finds the first completed visit in the same specialty on days 1–30 after discharge and before readmission. A partial index restricts the lookup to completed visits. The CSV has one row per eligible discharge, with an empty `first_visit_day` if no visit qualifies.
 
 `migrate.py` adds an optional field distinguishing remote and in-person visits. The new `completed_by_modality` view labels older records as unknown. Inserts naming the original columns still work. A failed foreign-key check rolls back the migration.
 
 ## 3. Setup and run
 
-**User flow**
-
-Use Python 3 with SQLite 3.37 or newer. From the repository root, run the report, inspect its query plan and check that the migration preserves the results. Each command creates the tables and indexes from `schema.sql` and loads two fictional patient histories from `sample.sql` into a temporary database.
+Use Python 3 with SQLite 3.37 or newer. From the repository root, print the matched discharges as CSV, inspect the query plan and verify that the migration preserves every row returned by `follow_up.sql`. Each command creates a temporary database from `schema.sql` and `sample.sql`.
 
 ```sh
 python3 02-hospital_follow_up/sqlite/run.py

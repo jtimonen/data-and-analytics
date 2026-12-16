@@ -2,15 +2,15 @@
 
 ## 1. Technologies and skills
 
-**PySpark and Spark SQL** match each patient's hospital stays with their appointments. The report measures how often patients return to the same specialty for a visit within 30 days of going home, before any new hospital admission.
+**PySpark and Spark SQL** match hospital stays to outpatient visits and calculate 30-day follow-up rates by discharge month. The chart compares the observed rate with the rate we would see if each specialty's share of discharges stayed fixed.
 
 An **outpatient visit** (*avohoitokäynti* / *öppenvårdsbesök*) means receiving care without being admitted to a ward. The records show that a visit took place. They cannot establish whether it was planned as follow-up care.
 
-The `sqlite/` project uses an independent query to check individual histories. It also shows how to add a visit field without breaking existing reports. The `report/` folder shows how to reproduce the chart from counts alone.
+The `sqlite/` project checks the matches with an independent SQL query and demonstrates how to add a visit field while preserving existing query results.
 
 ## 2. Data flow
 
-**Each run processes a complete snapshot.** The admissions and appointment systems supply separate CSVs with shared person and specialty codes. A local command or a Databricks notebook starts the refresh. Neither polls the source systems.
+The admissions and appointment systems supply separate CSVs with shared person and specialty codes. Each time an analyst starts a local run or a Databricks refresh, Spark processes both exports in full.
 
 | Component | Input and output |
 | --- | --- |
@@ -18,12 +18,12 @@ The `sqlite/` project uses an independent query to check individual histories. I
 | `episodes.sql` | A window function finds the next admission. A date range join finds the patient's first completed visit in the same specialty on days 1–30 after discharge and before that admission. |
 | `trend.sql` | Converts counts by month and specialty into observed rates and rates standardised to the first month's specialty mix. |
 
-The report includes a stay only if the patient went home and both systems have 30 more days of records. Each stay counts once, even if several visits follow. The **follow-up rate** is the percentage of these stays followed by a qualifying visit. The standardised rate shows how it would change if each specialty's share of discharges stayed fixed.
+The calculation includes a stay only if the patient went home and both systems cover the next 30 days. The **follow-up rate** is the percentage of these stays followed by at least one qualifying visit. Each stay counts once, even if several visits follow.
 
-Locally, `run.py` saves one **Parquet** row per eligible discharge, including stays with no visit, and writes monthly counts and rates. `chart.py` plots those rates with Matplotlib. On **Databricks**, `refresh.py` publishes monthly counts to **Delta Lake** and displays the rates.
+Locally, `chart.py` plots both rates with Matplotlib. In Databricks, `refresh.py` saves monthly counts by specialty to a Delta table and displays the rates in the notebook.
 
 <details>
-<summary>Report preview</summary>
+<summary>Compare observed and standardised follow-up rates in the synthetic data</summary>
 
 ![Observed and standardised follow-up rates by discharge month](report/follow_up.png)
 
@@ -33,11 +33,12 @@ In the synthetic data, the observed rate falls from 74% to 64%. Holding the spec
 
 ## 3. Setup and run
 
-**User flow**
-
-1. Choose a local run or the Databricks notebook. For a first local run, the bundled generator supplies the data.
-2. For a reporting run, supply both exports and the last date covered by both systems.
-3. Compare the observed and standardised rates. To investigate a discrepancy, check the specialty counts and, where authorised, the matched discharge records.
+| Starting point | What to run | Where to look |
+| --- | --- | --- |
+| Synthetic data | `run.py` | Chart and counts in `report/`, rates and discharge records in `output/` |
+| Stay and appointment exports | `run.py --input-dir` | Chart, rates, counts and discharge records in the chosen output directory |
+| Monthly counts only | `run.py --counts` | `rates.csv` and `rates.png` without patient records. See `report/README.md`. |
+| Databricks volume | `refresh.py` | Counts in `follow_up_monthly`, rates in the notebook |
 
 **Local setup**
 
@@ -50,7 +51,7 @@ python -m pip install -r 02-hospital_follow_up/requirements.txt
 python 02-hospital_follow_up/run.py
 ```
 
-With no arguments, the script generates synthetic records. Inside `02-hospital_follow_up/`, it writes the Parquet extract and `rates.csv` to `output/` and the monthly counts and chart to `report/`.
+Open `report/follow_up.png` inside `02-hospital_follow_up/` to compare the two curves. Check `output/rates.csv` for exact percentages and `report/follow_up.csv` for counts by specialty.
 
 **Run with new exports**
 
@@ -61,13 +62,13 @@ Place both complete UTF-8 exports in `../incoming/` with the following headers i
 | `stays.csv` | `person_id,episode_id,specialty,admitted_on,discharged_on,destination` |
 | `visits.csv` | `person_id,specialty,visited_on,status` |
 
-For each refresh, set the coverage date and choose a new output directory. Keep source records and the person-level Parquet files in restricted storage outside Git.
+Set `--observed-through` to the last date covered by both exports and choose a new output directory for each run. Keep source records and the person-level Parquet files in restricted storage outside Git.
 
 ```sh
 python 02-hospital_follow_up/run.py --input-dir ../incoming --observed-through 2026-06-30 --output-dir ../results
 ```
 
-The new directory contains `episodes/` (Parquet), `follow_up.csv` (counts by specialty), `rates.csv` (monthly rates) and `rates.png`. To regenerate the chart from counts alone, see `report/`.
+In `../results/`, `episodes/` contains one Parquet row per eligible discharge, including those without a visit. `follow_up.csv` groups the counts by month and specialty. If any discharges qualify, the script also writes `rates.csv` and plots the two monthly rates in `rates.png`.
 
 <details>
 <summary>Export the files from the SQLite database</summary>
@@ -94,10 +95,10 @@ SQL
 <details>
 <summary>Run in Databricks</summary>
 
-1. In a workspace with Unity Catalog, upload the same two CSVs together to a restricted volume directory for this reporting date. Use synthetic data for a personal workspace.
+1. In a workspace with Unity Catalog, upload both CSVs to a restricted volume directory for this snapshot. Use synthetic data for a personal workspace.
 2. Open `02-hospital_follow_up/refresh.py` from the workspace Git folder. Keep `run.py` and the SQL files beside it. Run the first code cell to create the input widgets.
 3. Set `input_dir` to the directory under `/Volumes/`, `observed_through` to the coverage date and `report_schema` to a writable `catalog.schema`.
-4. Run the remaining cells. The notebook replaces `follow_up_monthly` in that schema and displays both rates. If no discharge is eligible, it leaves the previous report intact.
+4. Run the remaining cells. The notebook replaces `follow_up_monthly` in that schema and displays both rates. If no discharge qualifies, the table stays unchanged.
 
 </details>
 

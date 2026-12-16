@@ -62,8 +62,8 @@ def main():
         before = db.execute(QUERY, CUTOFF).fetchall()
         upgrade(db)
         if db.execute(QUERY, CUTOFF).fetchall() != before:
-            raise RuntimeError("The follow-up report changed")
-        print(f"Sample database upgraded. Follow-up report unchanged ({len(before)} rows).")
+            raise RuntimeError("The migration changed the rows returned by follow_up.sql")
+        print(f"Sample database upgraded. follow_up.sql returned the same {len(before)} rows.")
 
 
 if __name__ == "__main__":

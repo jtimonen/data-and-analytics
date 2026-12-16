@@ -1,6 +1,6 @@
 # Data science, analytics and data engineering
 
-These projects use Python, PySpark and SQL to turn incoming data into dashboards, reports and forecasts. The healthcare examples use synthetic hospital records and public statistics from Finland.
+These projects use Python, PySpark and SQL to build a workout dashboard, measure follow-up after hospital discharge and forecast monthly time series. The healthcare examples use synthetic hospital records and public statistics from Finland.
 
 ## Contents
 
@@ -14,5 +14,5 @@ Each project README explains the technology, traces the data flow and walks thro
 
 ## Repository checks
 
-The `Makefile` runs the local test suites and rebuilds the synthetic hospital report. On pushes and pull requests, `.github/workflows/test.yml` runs both checks and verifies that the regenerated counts match the published CSV. `.gitignore` keeps local environments, Spark files and the generated hospital extract out of Git.
+`make test` runs the test suites. `make extract` rebuilds the discharge records, monthly counts, rates and chart from synthetic data. On pushes and pull requests, `.github/workflows/test.yml` runs both commands and checks that the counts match the committed `follow_up.csv`. The `.gitignore` file keeps local environments, Spark files and the generated discharge records out of Git.
 

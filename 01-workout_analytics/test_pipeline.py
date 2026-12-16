@@ -114,8 +114,9 @@ class PipelineTest(unittest.TestCase):
         dbutils.fs.ls.assert_called_once_with("/Volumes/workouts_demo/bronze/landing/")
         self.assertEqual(len(scope["recent"]), 6)
         self.assertEqual({row.activity_id for row in scope["repeated"].collect()}, {101})
-        self.assertIn((109, "invalid duration"),
-                      {(row.activity_id, row.issue) for row in scope["excluded"].collect()})
+        exclusions = {row.activity_id: row.issue for row in scope["excluded"].collect()}
+        self.assertEqual(exclusions[106], "missing or unsupported sport")
+        self.assertEqual(exclusions[109], "invalid duration")
         self.assertEqual(scope["counts"]["Run", 2], 2)
         self.assertEqual(show.call_count, 5)
 

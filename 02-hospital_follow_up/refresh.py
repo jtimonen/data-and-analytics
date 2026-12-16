@@ -1,8 +1,8 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC # Refresh the monthly follow-up report
+# MAGIC # Refresh monthly counts and compare follow-up rates
 # MAGIC Choose a Unity Catalog input volume and a dedicated output schema.
-# MAGIC The job replaces only the monthly counts table. Individual records stay in Spark.
+# MAGIC The notebook saves counts by month and specialty in `follow_up_monthly` and displays the observed and standardised monthly rates.
 
 # COMMAND ----------
 
@@ -27,7 +27,7 @@ cutoff = date.fromisoformat(dbutils.widgets.get("observed_through"))
 stays, visits = read_sources(spark, input_dir)
 counts = summarize(extract(stays, visits, cutoff))
 if not counts.take(1):
-    raise ValueError("No eligible discharges. The previous report is unchanged.")
+    raise ValueError("No eligible discharges. No changes were made to follow_up_monthly.")
 
 # COMMAND ----------
 

@@ -1,4 +1,4 @@
-"""Report on stays and visits, monthly counts or the built-in synthetic dataset."""
+"""Calculate monthly follow-up rates from stays and visits or counts by specialty."""
 
 import argparse
 import csv
@@ -101,7 +101,7 @@ def monthly_rates(counts: DataFrame) -> DataFrame:
 
 
 def read_counts(spark: SparkSession, path: Path) -> DataFrame:
-    """Validate a previously exported aggregate report before applying specialty weights."""
+    """Validate monthly counts from follow_up.csv before applying specialty weights."""
     counts = spark.read.csv(str(path), header=True, mode="FAILFAST", escape='"')
     if counts.columns != REPORT_COLUMNS:
         raise ValueError(f"Expected CSV header {','.join(REPORT_COLUMNS)}")

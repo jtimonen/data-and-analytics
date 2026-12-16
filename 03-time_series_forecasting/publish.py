@@ -1,4 +1,4 @@
-"""Validate monthly aggregate reports and publish them to Azure Blob Storage."""
+"""Validate monthly hospital follow-up counts and upload CSVs to Azure Blob Storage."""
 
 import argparse
 from collections.abc import Collection
@@ -19,7 +19,7 @@ SAMPLE_SPECIALTIES = {"cardiology", "neurology"}
 
 
 def validate(payload: bytes, specialties: Collection[str] | None = None) -> str:
-    """Verify the report and derive its blob name without using the local file name."""
+    """Validate the counts and derive a blob name from the months in the CSV."""
     allowed = SAMPLE_SPECIALTIES if specialties is None else set(specialties)
     if not allowed or any(
         not name.strip() or name != name.strip() or not name.isprintable()
@@ -47,10 +47,10 @@ def validate(payload: bytes, specialties: Collection[str] | None = None) -> str:
         if int(eligible) == 0 or int(followed_up) > int(eligible):
             raise ValueError(f"Inconsistent counts on row {line}")
     if not seen or any(group != allowed for group in seen.values()):
-        raise ValueError("Expected every approved specialty in each reported month")
+        raise ValueError("Expected every approved specialty in each month of the CSV")
     if specialties is None:
         if set(seen) != SAMPLE_MONTHS:
-            raise ValueError("Unexpected or missing month in the sample report")
+            raise ValueError("Unexpected or missing month in the sample follow_up.csv")
         return REPORT.name
     return f"reports/{min(seen)}_{max(seen)}/follow_up.csv"
 
@@ -103,7 +103,7 @@ def put_verified(container, name, payload, content_type="text/csv"):
         status = "Unchanged"
     downloaded = blob.download_blob().readall()
     if downloaded != payload:
-        raise ValueError("Blob differs from the report. Refusing to overwrite it.")
+        raise ValueError(f"Stored blob {name} differs from the supplied data. Refusing to overwrite it.")
     return status, downloaded
 
 
@@ -114,9 +114,9 @@ def publish(container: ContainerClient, payload: bytes, *, specialties=None) -> 
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Check or upload a report. Defaults to local Azurite.")
-    parser.add_argument("report", type=Path, nargs="?", help="CSV file (defaults to the sample)")
-    parser.add_argument("--specialties", nargs="+", help="approved labels for a custom report")
+    parser = argparse.ArgumentParser(description="Check or upload monthly follow-up counts. Defaults to local Azurite.")
+    parser.add_argument("report", metavar="counts_csv", type=Path, nargs="?", help="follow_up.csv (defaults to the sample)")
+    parser.add_argument("--specialties", nargs="+", help="specialties expected in every month of the supplied CSV")
     parser.add_argument("--check", action="store_true", help="validate without using storage")
     parser.add_argument("--account", help="Azure storage account name")
     parser.add_argument("--container", help="existing private Azure container")

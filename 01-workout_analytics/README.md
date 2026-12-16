@@ -1,6 +1,6 @@
 # Workout analytics
 
-This **Databricks** pipeline analyzes workouts exported from Strava, an exercise tracking app. The batch ETL pipeline follows a medallion architecture. **Lakeflow Jobs** runs the PySpark and Spark SQL notebooks, **Delta Lake** stores the raw and validated records, and **Unity Catalog** controls access.
+This **Databricks** pipeline turns workouts from Strava, an exercise tracking app, into SQL views and an interactive dashboard. The batch ETL pipeline follows a medallion architecture. **Lakeflow Jobs** runs the PySpark and Spark SQL notebooks, **Delta Lake** stores the raw and validated records, and **Unity Catalog** controls access.
 
 ## Data flow
 
@@ -19,19 +19,18 @@ After each upload, the athlete clicks **Run now** in Databricks. The Lakeflow jo
 | Silver | `02_silver_sql.ipynb` | Normalises timestamps to UTC, flags invalid rows in `silver.activity_checks` and keeps one valid row per workout in `silver.activities`. |
 | Gold | `03_gold_sql.ipynb` | Builds SQL views for sport averages, monthly counts, the 100 longest workouts by moving time and changes in weekly training. |
 
-Even a well-formed JSON can technically have a problem such as reporting more time moving than a workout lasted. Silver excludes those records. If two otherwise valid records for the same ID disagree, neither source tells us which measurement is newer. The job stops and preserves the last successful report.
+Even well-formed JSON can contain impossible measurements, such as a moving time longer than the workout itself. Silver excludes those rows. If two valid records for the same ID disagree, neither source identifies the newer measurement. The job stops before replacing `silver.activities`, so the dashboard continues to use the previous data.
 
 ### Dashboard and exploration notebook
 
-The dashboard compares average speed and elevation gain relative to distance across running, walking, cycling and Nordic skiing. Its heatmap groups workouts by calendar month across all years.
+The dashboard reads two Gold views. `summary_by_sport` supplies average speed and elevation gain relative to distance for running, walking, cycling and Nordic skiing. `summary_by_month` supplies the heatmap, which counts workouts by calendar month across all years.
 
-`exploration.ipynb` lets you manually inspect data and debug the pipeline at each stage. If a workout is missing from a Gold report, you can check whether Bronze loaded its source file and whether Silver excluded the record.
+Use `exploration.ipynb` to inspect data and debug each stage. If a monthly count looks low, check whether Bronze loaded the file and why Silver excluded individual workouts. The notebook also shows the other two Gold views, `longest_activities` and `weekly_training`.
 
 <details>
 <summary>Dashboard preview</summary>
 
 ![Speed and elevation by sport, with a heatmap of workouts by calendar month](img/db.png)
-
 
 </details>
 
@@ -82,7 +81,7 @@ For a year of history, use `--days 365`. For updates, choose enough days to cove
 
 </details>
 
-### Run the job and view the results
+### Run the job and refresh the dashboard
 
 1. In **Jobs & Pipelines**, open the job, select **Run now** and check **Runs** for three successful tasks.
 2. In the Databricks Git folder, open **01-workout_analytics → dashboard**. Select a SQL warehouse if prompted and refresh the dashboard.
@@ -90,7 +89,7 @@ For a year of history, use `--days 365`. For updates, choose enough days to cove
 For manual inspection or debugging, open **exploration** in the same folder and run the relevant notebook cells. The plots use Matplotlib.
 
 <details>
-<summary>Test delivery and reporting with the sample files</summary>
+<summary>Check the import and dashboard with the sample files</summary>
 
 Use an empty `workouts_demo` test catalog to keep sample records separate from personal workouts. The CSV and JSON files in `sample/` overlap so you can check that the pipeline counts each workout once. Send both from the repository root using the Databricks profile above. No Strava token is needed.
 
@@ -99,12 +98,12 @@ python3 01-workout_analytics/deliver.py --profile workouts --file 01-workout_ana
 python3 01-workout_analytics/deliver.py --profile workouts --file 01-workout_analytics/sample/activities.json
 ```
 
-Run the same Lakeflow job and refresh the dashboard. In **exploration**, select **Run all**. Expect 11 rows in Bronze and six workouts in Silver. ID 101 appears three times in Bronze and counts once in Silver. ID 109 is excluded for an invalid duration.
+Run the same Lakeflow job and refresh the dashboard. The heatmap should show two runs in February. In **exploration**, select **Run all**. Expect 11 rows in Bronze and six workouts in Silver. ID 101 appears three times in Bronze and counts once in Silver. ID 109 is excluded for an invalid duration.
 
 </details>
 
 <details>
-<summary>Query the weekly report in SQL Editor</summary>
+<summary>Compare weekly training hours by sport in SQL Editor</summary>
 
 ```sql
 SELECT * FROM workouts_demo.gold.weekly_training ORDER BY sport;

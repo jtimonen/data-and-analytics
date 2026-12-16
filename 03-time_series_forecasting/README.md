@@ -2,21 +2,21 @@
 
 ## 1. Technologies and skills
 
-**Azure Blob Storage** keeps each version of a time series with its forecast and model scores. **SQLite** handles corrections. **Spark MLlib** fits a regression with a time trend and a separate effect for each calendar month. The pipeline checks whether it predicts the next 12 months more accurately than two simple alternatives.
+**Azure Blob Storage** keeps each 12-month forecast alongside its input data and model evaluation scores. **SQLite** tracks new and corrected observations. **Spark MLlib** fits a regression with a time trend and a separate effect for each calendar month. The pipeline compares this model with two simpler ways to predict seasonal patterns.
 
 ## 2. Data flow
 
-**Each run of `pipeline.py` refreshes the entire forecast.** A command or an external scheduler starts the run. Python and Spark run locally. Azure stores the data and results.
+An analyst starts `pipeline.py` after a data release, or an external scheduler runs the same command. Python and Spark run locally. Each run updates the history in `series.sqlite` and generates a new 12-month forecast.
 
 | Component | Input and output |
 | --- | --- |
 | `monthly.py` | Downloads [monthly births](https://pxdata.stat.fi/PxWeb/pxweb/en/StatFin/synt/12dl.px/) from Statistics Finland and checks annual totals, or reads a supplied CSV. |
 | `monthly.sql` | Defines the SQLite tables and the `annual_changes` view. The importer updates records by series and month and rolls back an import if it leaves gaps. |
-| `publish.py` | Uploads the complete history to a private container and verifies the bytes on readback. The model version and a hash of the history identify each snapshot, so corrections preserve previous forecasts. |
-| `forecast.py` | Uses the stored snapshot to compare seasonal regression, repeating last year's values and averaging each calendar month. |
-| `report.py` | Writes the forecast, model scores and chart. The pipeline uploads the two result CSVs and keeps the chart locally. |
+| `publish.py` | Uploads `history.csv` and verifies it by reading it back. The model version and a hash of the history identify each snapshot, so corrections preserve previous forecasts. |
+| `forecast.py` | Compares seasonal regression against two baselines using the stored history. One repeats last year's values. The other averages past values for each calendar month. |
+| `report.py` | Writes predictions and model errors to separate CSVs and plots the forecast alongside recent observations. |
 
-At up to nine annual cutoffs, each model predicts the following year from earlier observations. The regression and monthly averages use up to five recent years. The model with the lowest mean absolute error wins. The final 12 observed months stay out of selection so they provide an independent test before the next forecast.
+At up to nine annual cutoffs, each model predicts the following year from earlier observations. The regression and monthly averages use up to five recent years. The pipeline selects the model with the lowest mean absolute error on these validation years. It reserves the final 12 observed months for an independent test, then uses the selected method to forecast the next 12 months.
 
 <details>
 <summary>Forecast preview</summary>
@@ -29,11 +29,7 @@ Repeating last year's values narrowly beat the regression in validation. The mon
 
 ## 3. Setup and run
 
-**User flow**
-
-1. Choose the Statistics Finland series or your own CSV, and a private Azure container or the local Azurite emulator.
-2. Run the pipeline. Open `forecast.png` in the printed directory to see the next 12 months and compare validation and final-year errors.
-3. Use `forecast.csv` for planning and `metrics.csv` to check the selected model. Rerun after each release with the same working directory to update `series.sqlite`. Each version includes its own `history.csv`.
+Choose a private Azure container or the local Azurite emulator. Both examples use the Statistics Finland series. Reuse the same working directory after each release so `series.sqlite` retains earlier observations.
 
 **Local setup**
 
@@ -58,7 +54,7 @@ python 03-time_series_forecasting/pipeline.py --statfin --work-dir ../analytics-
   --account "$ACCOUNT" --container "$CONTAINER"
 ```
 
-The three CSVs appear under `monthly/statfin-12dl/<version>/`. A scheduled command needs a valid Azure CLI session.
+A scheduled command needs a valid Azure CLI session.
 
 **Local alternative with Azurite**
 
@@ -74,6 +70,14 @@ In the activated Python environment, omit the Azure options to use the emulator.
 python 03-time_series_forecasting/pipeline.py --statfin --work-dir ../analytics-data
 python 03-time_series_forecasting/check_pipeline.py
 ```
+
+**Read the forecast**
+
+Open `forecast.png` in the directory printed by `pipeline.py`. It shows four years of observations and the next year's predictions. The chart stays local. The three CSVs also appear in the container under `monthly/statfin-12dl/<version>/`.
+
+- `forecast.csv` gives one prediction per month.
+- `metrics.csv` marks the chosen model in `selected`. Compare `validation_mae` with `holdout_mae` to see how its average error changed in the final observed year.
+- `history.csv` contains the exact observations used for this forecast, even if the source later revises them.
 
 <details>
 <summary>Use your own series</summary>
@@ -94,9 +98,9 @@ python 03-time_series_forecasting/monthly.py --input ../orders.csv --series orde
 </details>
 
 <details>
-<summary>Query the hospital follow-up report with Azure Synapse serverless SQL</summary>
+<summary>Calculate hospital follow-up rates in Azure Synapse serverless SQL</summary>
 
-This optional path uses the output of `02-hospital_follow_up`. It lets an analyst reproduce the rates in Synapse without running Spark. The `publish.py` command checks monthly counts before uploading them. Supply the specialties in your export so unexpected labels or missing groups fail validation.
+This separate query uses `follow_up.csv` from `02-hospital_follow_up`. It calculates observed and standardised monthly rates directly from counts by specialty. The commands below assume the hospital pipeline wrote its files to `../results/`. Supply the specialties in your CSV so `publish.py` can reject unexpected labels or missing groups before upload.
 
 ```sh
 python 03-time_series_forecasting/publish.py ../results/follow_up.csv --specialties cardiology neurology --check
@@ -104,9 +108,9 @@ python 03-time_series_forecasting/publish.py ../results/follow_up.csv --specialt
   --account "$ACCOUNT" --container "$CONTAINER"
 ```
 
-In `follow_up.sql`, replace `<account>`, `<report-container>` and `<report-path>` with your storage names and the printed blob path. Run it in Synapse with access to the private container.
+In `follow_up.sql`, replace `<account>`, `<report-container>` and `<report-path>` with the storage account, private container and printed blob path. Run the query in Synapse. Each row gives the counts and both percentages for one discharge month.
 
-`patient_episodes.sql` counts discharges, visits and readmissions by person. It requires Parquet files already stored under `episodes/` in a restricted container. Set `<account>` and `<restricted-container>` before running it. The publisher only sends aggregate counts.
+`patient_episodes.sql` uses individual discharge records already stored as Parquet under `episodes/` in a restricted container. Set `<account>` and `<restricted-container>` before running it. For each person, it counts eligible discharges and how many led to a visit, a readmission or a readmission without a prior visit. The `publish.py` command above uploads only the monthly counts CSV.
 
 </details>
 
