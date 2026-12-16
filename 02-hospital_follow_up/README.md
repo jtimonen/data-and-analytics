@@ -4,7 +4,7 @@
 
 The query runs where the tables are stored. Spark can distribute the joins across a cluster and return a small summary. The public example is small enough for **SQLite**, which checks every match with an independent query.
 
-## 2. Data flow
+## Data flow
 
 The analysis starts with two tables in a Spark catalog. An analyst with access to both runs the query inside the data platform. The platform controls who can read the source records and the result. The job needs no patient files on the analyst's computer.
 
@@ -23,7 +23,7 @@ Spark keeps one row per discharge during the calculation. The job writes a new t
 
 ![30-day outcomes for 148 discharges. Eight emergency visits only, eight readmissions only, 23 both and 109 neither recorded.](report/returns.png)
 
-## 3. Setup and run
+## Setup and run
 
 ### Reproduce the public example
 
