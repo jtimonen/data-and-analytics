@@ -11,6 +11,7 @@ extract:
 	$(PYTHON) 02_pyspark/run.py
 
 test:
-	$(PYTHON) -m unittest discover -s 01_relational -v
-	$(PYTHON) -m unittest discover -s 04_azure -v
+	$(PYTHON) -m unittest discover -s 01_databricks -v
+	$(PYTHON) -m unittest discover -s 02_pyspark/sqlite -v
+	$(PYTHON) -m unittest discover -s 03_azure -v
 	$(PYTHON) -m unittest discover -s 02_pyspark -v

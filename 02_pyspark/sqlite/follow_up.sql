@@ -10,7 +10,6 @@ eligible AS (
     SELECT *, date(discharged_on, '+30 days') AS window_end
     FROM sequenced
     WHERE destination = 'home'
-      AND discharged_on >= '2025-01-01'
       AND date(discharged_on, '+30 days') <= :observed_through
 ),
 matched AS (

@@ -1,12 +1,9 @@
 # Data science, analytics and data engineering
 
-This portfolio covers relational databases, data pipelines, statistical analysis and forecasting. The focus is on healthcare analytics, and several projects use synthetic healthcare data.
+These projects turn new data into repeatable reports and forecasts. The healthcare examples use synthetic patient records and public statistics.
 
 | Folder | Focus |
 | --- | --- |
-| `01_relational` | Databases and SQL |
-| `02_pyspark` | Distributed data processing |
-| `03_databricks` | Lakehouse architecture and ETL |
-| `04_azure` | Cloud storage and analytics |
-| `05_analysis` | Statistical analysis and visualisation |
-| `06_forecasting` | Predictive modeling and validation |
+| `01_databricks` | Analyse Strava exports with Databricks and Delta Lake |
+| `02_pyspark` | Measure follow-up after hospital discharge with PySpark and SQL |
+| `03_azure` | Store monthly data in Azure Blob Storage and forecast the next year in R |

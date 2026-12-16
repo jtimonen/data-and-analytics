@@ -1,11 +1,12 @@
-"""Reproduce the two fictional follow-up histories in an in-memory database."""
+"""Export one row per eligible discharge from a SQLite database."""
 
 import argparse
 import csv
+from contextlib import closing, contextmanager
+from datetime import date
+from pathlib import Path
 import sqlite3
 import sys
-from contextlib import closing, contextmanager
-from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 QUERY = (HERE / "follow_up.sql").read_text(encoding="utf-8")
@@ -14,7 +15,7 @@ CUTOFF = {"observed_through": "2025-07-30"}
 
 @contextmanager
 def database(path=":memory:"):
-    """Create a fresh version 1 database and load the fictional histories."""
+    """Build the small synthetic database for local runs and regression tests."""
     with closing(sqlite3.connect(path)) as db:
         db.row_factory = sqlite3.Row
         for script in ("schema.sql", "sample.sql"):
@@ -28,17 +29,26 @@ def episodes():
         return [dict(row) for row in db.execute(QUERY, CUTOFF)]
 
 
+def read_only(path):
+    return closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", type=Path, help="existing SQLite file matching schema.sql")
+    parser.add_argument("--observed-through", type=date.fromisoformat, help="last date covered (YYYY-MM-DD)")
     parser.add_argument("--explain", action="store_true", help="show the SQLite query plan")
     args = parser.parse_args()
-    with database() as db:
+    if args.database and not args.observed_through:
+        parser.error("--database requires --observed-through")
+    cutoff = {"observed_through": args.observed_through.isoformat()} if args.observed_through else CUTOFF
+    with read_only(args.database) if args.database else database() as db:
         if args.explain:
-            for step in db.execute("EXPLAIN QUERY PLAN " + QUERY, CUTOFF):
-                print(step["detail"])
+            for step in db.execute("EXPLAIN QUERY PLAN " + QUERY, cutoff):
+                print(step[3])
             return
 
-        rows = db.execute(QUERY, CUTOFF)
+        rows = db.execute(QUERY, cutoff)
         writer = csv.writer(sys.stdout)
         writer.writerow(column[0] for column in rows.description)
         writer.writerows(rows)

@@ -8,8 +8,22 @@ import unittest
 
 from pyspark.sql import functions as F
 
-from run import CUTOFF, HERE, extract, local_session, summarize, write_episodes, write_report
+from run import (
+    CUTOFF, HERE, extract, local_session, read_sources, run, summarize, write_episodes, write_report,
+)
 from synthetic import sources
+
+
+STAYS = """person_id,episode_id,specialty,admitted_on,discharged_on,destination
+0007,041,"Pain, rehabilitation",2019-12-10,2019-12-12,home
+0008,042,allergy,2031-02-01,2031-02-04,home
+0008,043,allergy,2031-02-10,2031-02-11,transfer
+0009,044,allergy,2031-03-19,2031-03-20,home
+"""
+VISITS = """person_id,specialty,visited_on,status
+0007,"Pain, rehabilitation",2020-01-11,completed
+0008,allergy,2031-02-16,completed
+"""
 
 
 class FollowUpTest(unittest.TestCase):
@@ -21,6 +35,47 @@ class FollowUpTest(unittest.TestCase):
         cls.cohort = extract(cls.stays, cls.visits, CUTOFF).cache()
         cls.addClassCleanup(cls.cohort.unpersist)
 
+    def test_external_csv_to_parquet_and_summary(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "stays.csv").write_text(STAYS)
+            (root / "visits.csv").write_text(VISITS)
+            output = root / "export"
+            run(self.spark, root, date(2031, 3, 31), output)
+            saved = self.spark.read.parquet(str(output / "episodes"))
+            self.assertEqual(
+                saved.orderBy("episode_id").select(
+                    "person_id", "episode_id", "first_visit_day", "next_admission_day"
+                ).collect(),
+                [("0007", "041", 30, None), ("0008", "042", None, 6)],
+            )
+            expected = (
+                "discharge_month,specialty,eligible,followed_up\n"
+                '2019-12,"Pain, rehabilitation",1,1\n'
+                "2031-02,allergy,1,0\n"
+            )
+            self.assertEqual((output / "follow_up.csv").read_text(), expected)
+            with self.assertRaises(FileExistsError):
+                run(self.spark, root, date(2031, 4, 30), output)
+            self.assertEqual((output / "follow_up.csv").read_text(), expected)
+
+    def test_external_csv_validation(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "export"
+            for visits, reason in [
+                (VISITS.replace("person_id,specialty", "specialty,person_id"), "header"),
+                (VISITS.replace("status", "status,name"), "header"),
+                (VISITS.replace("2020-01-11", "2020-1-11"), "invalid visit"),
+                (VISITS.replace("2020-01-11", "2020-02-30"), "invalid visit"),
+            ]:
+                with self.subTest(visits=visits):
+                    (root / "stays.csv").write_text(STAYS)
+                    (root / "visits.csv").write_text(visits)
+                    with self.assertRaisesRegex(ValueError, reason):
+                        run(self.spark, root, date(2031, 3, 31), output)
+                    self.assertFalse(output.exists())
+
     def test_patient_histories_match_sqlite(self):
         rows = (
             self.cohort.where("person_id IN ('P0082', 'P0099')")
@@ -28,7 +83,7 @@ class FollowUpTest(unittest.TestCase):
             .collect()
         )
         # The numbered folder name cannot appear in a Python import statement.
-        sqlite_episodes = import_module("01_relational.run").episodes
+        sqlite_episodes = import_module("02_pyspark.sqlite.run").episodes
         self.assertEqual([row.asDict() for row in rows], sqlite_episodes())
 
     def test_person_and_discharge_totals(self):

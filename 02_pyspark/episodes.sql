@@ -1,18 +1,17 @@
--- Sequence all stays before filtering. A transfer or a July admission can
+-- Sequence all stays before filtering. A transfer or later admission can
 -- close a prior episode even if it cannot be an index discharge itself.
 WITH sequenced AS (
     SELECT *,
            lead(admitted_on) OVER (
                PARTITION BY person_id ORDER BY admitted_on, episode_id
            ) AS next_admitted_on
-    FROM stays
+    FROM {stays}
 ),
 eligible AS (
     SELECT *,
            date_add(discharged_on, 30) AS window_end
     FROM sequenced
     WHERE destination = 'home'
-      AND discharged_on >= DATE '2025-01-01'
       AND date_add(discharged_on, 30) <= :observed_through
 )
 SELECT e.person_id,
@@ -25,7 +24,7 @@ SELECT e.person_id,
        END AS next_admission_day,
        min(datediff(v.visited_on, e.discharged_on)) AS first_visit_day
 FROM eligible e
-LEFT JOIN visits v
+LEFT JOIN {visits} v
        ON v.person_id = e.person_id
       AND v.specialty = e.specialty
       AND v.status = 'completed'
