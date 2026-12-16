@@ -1,6 +1,6 @@
 # Data science, analytics and data engineering
 
-Three Python and SQL projects cover data ingestion, analysis and predictive modeling. They use workout records, deidentified clinical data and public statistics from Finland.
+Three Python and SQL projects cover data ingestion, analysis and (rudimentary) predictive modeling. They use workout records, deidentified clinical data and public statistics from Finland.
 
 | Folder | Focus | Key technologies |
 | --- | --- | --- |
