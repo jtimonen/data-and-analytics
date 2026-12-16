@@ -2,93 +2,104 @@
 
 ## 1. Technologies and skills
 
-This **Databricks** pipeline turns workout logs into a dashboard and a weekly training report. It uses the medallion architecture to separate ingestion, validation and reporting. **Delta Lake** stores the raw and validated records. **Unity Catalog** controls access to the files, tables and views.
+**Databricks** turns workout logs into training reports using a batch ETL pipeline. The medallion architecture separates ingestion, validation and reporting. **Lakeflow Jobs** coordinates PySpark and Spark SQL notebooks, **Delta Lake** stores raw and validated records, and **Unity Catalog** controls access.
 
-In **Lakeflow Jobs**, `Demo job` runs one serverless notebook per layer. Bronze uses PySpark and the other two layers use Spark SQL. If validation fails in Silver, the job stops before Gold publishes new results.
-
-| Layer | Notebook in `pipeline/` | Responsibility |
-| --- | --- | --- |
-| Bronze | `01_bronze_load_py` | Append new batches to Delta with the source filename. |
-| Silver | `02_silver_sql` | Validate measurements and resolve duplicate records into one row per workout. |
-| Gold | `03_gold_sql` | Publish views for sport averages, seasonality, longest workouts and changes in weekly training. |
-
-## 2. Data flow
-
-**Strava** is an app for recording workouts. An athlete can load their history from a CSV export and then fetch recent workouts as JSON from the app's API.
-
-1. **Upload.** On the athlete's computer, `deliver.py` sends seven fields to `/Volumes/workouts_demo/bronze/landing/` through the Databricks CLI. It omits routes and notes. Bronze uses the filename to skip files it has already loaded.
-2. **Reconcile.** The export and API can describe the same workout in different timestamp formats. Silver interprets CSV times as UTC and counts matching records once. If valid measurements disagree for the same ID, the job stops before replacing the previous report.
-3. **Check quality.** Valid JSON can still report more time moving than the total workout duration. Silver flags these records in `silver.activity_checks` and excludes them from the report. The report covers running, walking, cycling and Nordic skiing.
-4. **Analyse.** The dashboard shows speed, elevation gain per kilometre and activity by month. Gold also compares average weekly moving hours over four complete weeks with the preceding twelve. It excludes the week of the last eligible workout and counts inactive weeks as zero.
+| File | When to use it |
+| --- | --- |
+| `dashboard.lvdash.json` | Compare speed and climbing across sports and see which months are busiest. |
+| `exploration.ipynb` | Investigate a missing workout, inspect unusual distances or compare recent training hours with a longer baseline. |
 
 <details>
 <summary>Dashboard preview</summary>
 
-![Sport averages and seasonal activity](img/db.png)
+![Speed and elevation by sport, with a heatmap of workouts by calendar month](img/db.png)
+
+`img/db.png` shows an example workspace. An elevation ratio of 0.01 means 10 metres of climbing per kilometre.
 
 </details>
+
+## 2. Data flow
+
+**Strava** is an app for recording exercise. An archive supplies historical workouts as CSV. For subsequent updates, `deliver.py` can request recent workouts as JSON from the Strava API. The script runs on the athlete's computer and sends seven fields through the Databricks CLI, leaving routes and notes behind.
+
+**The job runs on demand.** A delivery alone leaves the file in `/Volumes/workouts_demo/bronze/landing/`. With optional automation, a scheduler runs the sender and a separate file arrival trigger starts **Demo job**. Once started, the job runs all three notebooks in `pipeline/` in sequence.
+
+| Automatic stage | Input and output |
+| --- | --- |
+| Bronze · `01_bronze_load_py.ipynb` | PySpark appends new rows to `bronze.activities_raw`. The sender hashes file contents so Bronze recognises retries by filename. |
+| Silver · `02_silver_sql.ipynb` | `silver.activity_checks` records validation issues. Matching IDs and measurements collapse to one row in `silver.activities`. Conflicting valid records stop publication. |
+| Gold · `03_gold_sql.ipynb` | Four SQL views summarise the validated runs, walks, rides and Nordic ski sessions. |
+
+Even well-formed JSON can report more time moving than the workout lasted. Silver excludes these rows. It also normalises timestamps to UTC so a workout in both the archive and a later API response counts once.
+
+**Reporting is separate.** A dashboard refresh queries `gold.summary_by_sport` and `gold.summary_by_month`. The heatmap pools calendar months across years. The read-only exploration notebook also queries `gold.longest_activities` and `gold.weekly_training`.
 
 ## 3. Setup and run
 
-<details>
-<summary>First-time setup in a new Databricks workspace</summary>
+Use a Databricks workspace with Unity Catalog, serverless notebooks and a SQL warehouse. Open `data-and-analytics` as a workspace Git folder on `main`.
 
-1. Add this repository as a workspace Git folder. Run `01-workout_analytics/setup/setup.ipynb` once with permission to create the catalog, schemas and volume.
-2. Create a job named **Demo job**. Use **Notebook → Workspace** and serverless compute for each task. Select the three notebooks from the table above. Set Silver to depend on Bronze and Gold on Silver.
-3. Upload the first batch and run the job as above. Under **Dashboards → Import dashboard from file**, select `01-workout_analytics/dashboard.lvdash.json` and attach a SQL warehouse.
+<details>
+<summary>First-time setup in a new workspace</summary>
+
+1. Run `setup/setup.ipynb` with permission to create the `workouts_demo` catalog, schemas and landing volume.
+2. Create **Demo job** with three **Notebook → Workspace** tasks using the files above. Set Silver to depend on Bronze and Gold on Silver. Use serverless compute and one concurrent run.
 
 </details>
 
-### Run the existing job
+**User flow**
 
-1. In Databricks, pull `main` in the `data-and-analytics` Git folder. In **Jobs & Pipelines → Demo job → Tasks**, check that each **Workspace** path selects the corresponding notebook under `01-workout_analytics/pipeline/`.
-2. Check **Catalog → workouts_demo → bronze → landing** for your export. To load your own data, use the sender below. In an empty test catalog, you can upload `sample/activities.csv` directly.
-3. Choose **Run now**. Under **Runs**, check that Bronze, Silver and Gold succeeded.
-4. Refresh the dashboard. For the weekly comparison, run this query in **SQL Editor** with a SQL warehouse.
+1. Upload `sample/activities.csv` to **Catalog → workouts_demo → bronze → landing** in an empty test catalog, or send your own export as described below.
+2. In **Jobs & Pipelines → Demo job → Tasks**, check that all three paths point into `01-workout_analytics/pipeline/`. Choose **Run now** and check **Runs** for three successful tasks.
+3. Refresh the dashboard. For the first import, download `dashboard.lvdash.json` to your computer, choose **Dashboards → Import dashboard from file** and select a SQL warehouse.
+4. To investigate a result, open `exploration.ipynb` on Python compute with Matplotlib and choose **Run all**. Compare landed files with Bronze batches, check repeated and rejected IDs, then inspect the charts and Gold views.
 
-```sql
-SELECT * FROM workouts_demo.gold.weekly_training ORDER BY sport;
-```
+**Check the result.** After the sample CSV, upload `sample/activities.json` to the same volume and rerun the job and notebook. ID 101 should appear three times in Bronze and once in Silver. Silver should contain six workouts in total and flag ID 109 for invalid duration.
 
-### Receive new batches
+<details>
+<summary>Send a personal archive or schedule API updates</summary>
 
-The job currently runs on demand. For automatic runs, choose **Demo job → Add trigger → File arrival**. Enter the landing volume path above, test the connection and save. Keep one concurrent run. The trigger watches for new files, so the sender names each batch by its content hash.
+Request an archive in **Strava → Settings → My Account** and extract `activities.csv`. The sample shows the seven required fields. Durations are in seconds and distances in metres. In exports with repeated headers, the reader selects `Elapsed Time5` and `Distance17` by column position. Direct uploads through Catalog store the whole file.
 
-For a first import, request a download from **Strava → Settings → My Account** and extract `activities.csv`. On the sending computer, install Python 3.12 and the Databricks CLI. From the repository root, sign in with write access to the volume and substitute your workspace URL and file path.
+Use Python 3.12 and the Databricks CLI with write access to the volume. From the repository root, substitute your workspace URL and local file.
 
 ```sh
 databricks auth login --host https://YOUR-WORKSPACE --profile workouts
 python3 01-workout_analytics/deliver.py --profile workouts --file ../exports/activities.csv
 ```
 
-For daily updates, schedule the following command on the sending computer. It requests seven days of activity to catch late uploads. The scheduler must supply a valid Databricks profile and a current [Strava OAuth token](https://developers.strava.com/docs/authentication/) in `STRAVA_ACCESS_TOKEN` with `activity:read` access. The script does not renew tokens.
+For daily updates, schedule the following command on the sending computer. The seven-day overlap catches late uploads. Supply a current [Strava OAuth token](https://developers.strava.com/docs/authentication/) with `activity:read` access through `STRAVA_ACCESS_TOKEN` and a valid Databricks profile. The script does not renew tokens.
 
 ```sh
 python3 01-workout_analytics/deliver.py --profile workouts --days 7
 ```
 
+In **Demo job → Add trigger → File arrival**, enter the landing volume path from section 2, test the connection and save.
+
+</details>
+
 <details>
-<summary>Input formats and local tests</summary>
-
-The files in `sample/` show the required fields. Use seconds for times and metres for distance and elevation. The CSV reader uses `Elapsed Time5` and `Distance17` when the export repeats header names. Uploading directly through Catalog stores the entire file.
-
-To check a second delivery in a test catalog, upload `sample/activities.json` after the CSV. The two files share a workout. Silver should contain six workouts in total. Inspect any exclusions with this query.
+<summary>Query the weekly report in SQL Editor</summary>
 
 ```sql
-SELECT source_file, activity_id, issue
-FROM workouts_demo.silver.activity_checks
-WHERE issue IS NOT NULL;
+SELECT * FROM workouts_demo.gold.weekly_training ORDER BY sport;
 ```
 
-With Python 3.12 and Java 17 or 21, run from the repository root.
+The view compares average weekly moving hours over four complete weeks with the preceding twelve. It excludes the week of the last workout, counts inactive weeks as zero and leaves periods with insufficient history blank.
+
+</details>
+
+<details>
+<summary>Check code changes locally</summary>
+
+`test_deliver.py` checks field selection, API pagination and retry filenames. `test_pipeline.py` runs the transformations, dashboard queries and exploration cells against local Spark views. Network calls and workspace services are simulated. Verify Delta writes, triggers and dashboard rendering in Databricks.
+
+With Python 3.12 and JDK 17 or 21, run from the repository root.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install pyspark==4.0.2
+python -m pip install pyspark==4.0.2 matplotlib==3.10.8
 python -m unittest discover -s 01-workout_analytics -v
 ```
-
-Local tests use Spark temporary views and simulated network calls. Check Delta writes, triggers and dashboard rendering in Databricks.
 
 </details>

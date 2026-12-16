@@ -63,7 +63,7 @@
                 }
               },
               "frame": {
-                "title": "Average Speed by Sport",
+                "title": "Average speed by sport (km/h)",
                 "showTitle": true
               }
             }
@@ -115,7 +115,7 @@
                 }
               },
               "frame": {
-                "title": "Average Elevation per Distance by Sport",
+                "title": "Average elevation gain per metre travelled (m/m)",
                 "showTitle": true
               }
             }
@@ -178,7 +178,7 @@
                 }
               },
               "frame": {
-                "title": "Activities per Month per Sport",
+                "title": "Workouts by sport and calendar month (all years)",
                 "showTitle": true
               }
             }
@@ -196,27 +196,7 @@
     {
       "name": "4014aace",
       "displayName": "Global Filters",
-      "layout": [
-        {
-          "widget": {
-            "name": "ca8fac1f",
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-single-select",
-              "encodings": {},
-              "frame": {
-                "showTitle": true
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 1,
-            "height": 2
-          }
-        }
-      ],
+      "layout": [],
       "pageType": "PAGE_TYPE_GLOBAL_FILTERS"
     }
   ],

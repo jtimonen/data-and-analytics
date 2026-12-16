@@ -14,7 +14,9 @@ An application writes admissions and appointments into separate tables. `schema.
 
 ## 3. Setup and run
 
-Use Python 3 with SQLite 3.37 or newer. From the repository root, run the report, inspect its query plan and check that the migration preserves the results. Each command builds a temporary database from `schema.sql` and `sample.sql`.
+**User flow**
+
+Use Python 3 with SQLite 3.37 or newer. From the repository root, run the report, inspect its query plan and check that the migration preserves the results. Each command creates the tables and indexes from `schema.sql` and loads two fictional patient histories from `sample.sql` into a temporary database.
 
 ```sh
 python3 02-hospital_follow_up/sqlite/run.py
@@ -33,3 +35,14 @@ To apply the optional upgrade **in place**, use the following command. Rerunning
 ```sh
 python3 02-hospital_follow_up/sqlite/migrate.py --database ../clinic.sqlite
 ```
+
+<details>
+<summary>Check code changes locally</summary>
+
+`test_follow_up.py` checks visit timing, constraints and failed imports. `test_migration.py` verifies that old and new inserts work after the upgrade and that a failed migration rolls back.
+
+```sh
+python3 -m unittest discover -s 02-hospital_follow_up/sqlite -v
+```
+
+</details>

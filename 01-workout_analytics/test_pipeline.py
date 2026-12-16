@@ -5,7 +5,9 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
+import matplotlib
 from pyspark.sql import SparkSession
 
 HERE = Path(__file__).resolve().parent
@@ -16,11 +18,15 @@ def cells(name):
     return ["".join(c["source"]) for c in notebook["cells"] if c["cell_type"] == "code"]
 
 
-def local_sql(spark, sql):
-    # Local Spark has no Unity Catalog. Keep the actual SELECTs and assertions.
+def without_catalog(sql):
     for schema in ("bronze", "silver", "gold"):
         sql = sql.replace(f"workouts_demo.{schema}.", "")
-    sql = sql.replace("CREATE OR REPLACE TABLE", "CREATE OR REPLACE TEMP VIEW")
+    return sql
+
+
+def local_sql(spark, sql):
+    # Local Spark has no Unity Catalog. Keep the actual SELECTs and assertions.
+    sql = without_catalog(sql).replace("CREATE OR REPLACE TABLE", "CREATE OR REPLACE TEMP VIEW")
     sql = sql.replace("CREATE OR REPLACE VIEW", "CREATE OR REPLACE TEMP VIEW")
     for statement in sql.split(";"):
         if statement.strip() and not statement.strip().startswith("USE "):
@@ -59,10 +65,57 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(self.spark.table("activities").count(), 5)
         runs = self.spark.table("summary_by_sport").where("sport = 'Run'").first()
         self.assertEqual((runs.activities, runs.avg_speed_kmh), (2, 11.0))
+        self.assertAlmostEqual(runs.avg_elevation_per_distance, (50/5000 + 80/12000) / 2, places=6)
         dashboard = json.loads((HERE / "dashboard.lvdash.json").read_text())
+        datasets = {}
         for dataset in dashboard["datasets"]:
-            query = "".join(dataset["queryLines"]).replace("workouts_demo.gold.", "")
-            self.assertTrue(self.spark.sql(query).take(1))
+            query = without_catalog("".join(dataset["queryLines"]))
+            datasets[dataset["name"]] = self.spark.sql(query)
+        charts = []
+        for page in dashboard["pages"]:
+            for tile in page["layout"]:
+                widget = tile["widget"]
+                self.assertTrue(widget["queries"])
+                for request in widget["queries"]:
+                    query = request["query"]
+                    source = datasets[query["datasetName"]]
+                    fields = {f["name"]: f["expression"] for f in query["fields"]}
+                    # Execute the dashboard's own projections and aggregate expressions.
+                    sql = "SELECT " + ", ".join(fields.values()) + " FROM {dataset}"
+                    if not query["disaggregated"]:
+                        sql += " GROUP BY ALL"
+                    self.assertTrue(self.spark.sql(sql, dataset=source).take(1))
+                    for encoding in widget["spec"]["encodings"].values():
+                        self.assertIn(encoding["fieldName"], fields)
+                    charts.append(widget["spec"]["widgetType"])
+        self.assertCountEqual(charts, ["bar", "bar", "heatmap"])
+
+    def test_exploration(self):
+        samples = [HERE / "sample/activities.csv", HERE / "sample/activities.json"]
+        pipeline(self.spark, *samples)
+        dbutils = Mock()
+        dbutils.fs.ls.return_value = samples
+
+        def display(item):
+            if item is not samples:
+                item.take(1)  # Materialise each Spark query as the notebook display would.
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        self.addCleanup(plt.close, "all")
+        scope = {"spark": self.spark, "dbutils": dbutils, "display": display}
+        notebook = json.loads((HERE / "exploration.ipynb").read_text())
+        with patch.object(plt, "show", side_effect=lambda: plt.gcf().canvas.draw()) as show:
+            for cell in notebook["cells"]:
+                if cell["cell_type"] == "code":
+                    exec(without_catalog("".join(cell["source"])), scope)
+        dbutils.fs.ls.assert_called_once_with("/Volumes/workouts_demo/bronze/landing/")
+        self.assertEqual(len(scope["recent"]), 6)
+        self.assertEqual({row.activity_id for row in scope["repeated"].collect()}, {101})
+        self.assertIn((109, "invalid duration"),
+                      {(row.activity_id, row.issue) for row in scope["excluded"].collect()})
+        self.assertEqual(scope["counts"]["Run", 2], 2)
+        self.assertEqual(show.call_count, 5)
 
     def test_new_delivery(self):
         csv = HERE / "sample/activities.csv"

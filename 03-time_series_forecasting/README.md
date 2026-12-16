@@ -6,11 +6,17 @@
 
 ## 2. Data flow
 
-1. **Collect the observations.** Python requests [monthly birth statistics](https://pxdata.stat.fi/PxWeb/pxweb/en/StatFin/synt/12dl.px/) from the Statistics Finland API and checks that each year's counts add up to its published total. The pipeline also accepts a CSV from a reporting system.
-2. **Apply revisions.** An agency can revise a figure months after publication. SQLite identifies each observation by series and month so a correction replaces the old value. A gap in the combined history rolls back the import.
-3. **Store a snapshot.** `publish.py` uploads the complete history to a private container and verifies the bytes on readback. The model version and a hash of the history determine the path. A correction creates a new version. A retry reuses the same files.
-4. **Compare forecasts.** `forecast.py` runs locally in PySpark. At each of up to nine annual cutoffs it predicts the next year using only earlier observations. It compares MLlib regression with repeating last year and averaging each calendar month. The regression and averages use up to five recent years so older trends carry less weight.
-5. **Select and test.** The lowest mean absolute error across those cutoffs wins. The final 12 observed months stay out of model selection, providing a separate test. The pipeline then uses the latest observations to forecast the next year and uploads the forecast and scores.
+**Each run of `pipeline.py` refreshes the entire forecast.** A command or an external scheduler starts the run. Python and Spark run locally. Azure stores the data and results.
+
+| Component | Input and output |
+| --- | --- |
+| `monthly.py` | Downloads [monthly births](https://pxdata.stat.fi/PxWeb/pxweb/en/StatFin/synt/12dl.px/) from Statistics Finland and checks annual totals, or reads a supplied CSV. |
+| `monthly.sql` | Defines the SQLite tables and the `annual_changes` view. The importer updates records by series and month and rolls back an import if it leaves gaps. |
+| `publish.py` | Uploads the complete history to a private container and verifies the bytes on readback. The model version and a hash of the history identify each snapshot, so corrections preserve previous forecasts. |
+| `forecast.py` | Uses the stored snapshot to compare seasonal regression, repeating last year's values and averaging each calendar month. |
+| `report.py` | Writes the forecast, model scores and chart. The pipeline uploads the two result CSVs and keeps the chart locally. |
+
+At up to nine annual cutoffs, each model predicts the following year from earlier observations. The regression and monthly averages use up to five recent years. The model with the lowest mean absolute error wins. The final 12 observed months stay out of selection so they provide an independent test before the next forecast.
 
 <details>
 <summary>Forecast preview</summary>
@@ -23,7 +29,15 @@ Repeating last year's values narrowly beat the regression in validation. The mon
 
 ## 3. Setup and run
 
-Use Python 3.12 with SQLite 3.37 or newer and JDK 17 or 21 with `JAVA_HOME` set. Run from the repository root.
+**User flow**
+
+1. Choose the Statistics Finland series or your own CSV, and a private Azure container or the local Azurite emulator.
+2. Run the pipeline. Open `forecast.png` in the printed directory to see the next 12 months and compare validation and final-year errors.
+3. Use `forecast.csv` for planning and `metrics.csv` to check the selected model. Rerun after each release with the same working directory to update `series.sqlite`. Each version includes its own `history.csv`.
+
+**Local setup**
+
+Use Python 3.12 with SQLite 3.37 or newer and JDK 17 or 21 with `JAVA_HOME` set. From the repository root, install the Azure, Spark and plotting dependencies in `requirements.txt`.
 
 ```sh
 python3.12 -m venv .venv
@@ -31,7 +45,7 @@ source .venv/bin/activate
 python -m pip install -r 03-time_series_forecasting/requirements.txt
 ```
 
-### Run with Microsoft Azure
+**Microsoft Azure**
 
 1. In an Azure Storage account, create a private Blob container. Use an identity with permission to read container properties and read and write blobs. Storage and requests can incur charges.
 2. Install the Azure CLI. Sign in and substitute your resource names below.
@@ -44,11 +58,9 @@ python 03-time_series_forecasting/pipeline.py --statfin --work-dir ../analytics-
   --account "$ACCOUNT" --container "$CONTAINER"
 ```
 
-3. Open the directory printed by the command. It contains `history.csv`, `forecast.csv`, `metrics.csv` and `forecast.png`. In the container, look for the three CSVs under `monthly/statfin-12dl/<version>/`.
+The three CSVs appear under `monthly/statfin-12dl/<version>/`. A scheduled command needs a valid Azure CLI session.
 
-After each release, rerun the Python command with the same working directory so it updates `series.sqlite`. A scheduler on the computer running Python can invoke the same command with an authenticated Azure CLI session.
-
-### Run locally with Azurite
+**Local alternative with Azurite**
 
 With Node.js 22 installed, start the Blob emulator in another terminal. Its in-memory storage lasts until you stop it.
 
@@ -56,7 +68,7 @@ With Node.js 22 installed, start the Blob emulator in another terminal. Its in-m
 npx --yes --package azurite azurite-blob --inMemoryPersistence --disableTelemetry --blobHost 127.0.0.1
 ```
 
-In the activated Python environment, omit the Azure options to use the emulator. The first command still downloads the public series. The second tests a retry, a correction and a new month.
+In the activated Python environment, omit the Azure options to use the emulator. The first command downloads the public series. The optional `check_pipeline.py` integration test verifies a retry, a correction and a new month using a separate synthetic series.
 
 ```sh
 python 03-time_series_forecasting/pipeline.py --statfin --work-dir ../analytics-data
@@ -70,17 +82,21 @@ Export a CSV with the header `month,value`, YYYY-MM dates and numeric values. Th
 
 ```sh
 python 03-time_series_forecasting/pipeline.py --input ../orders.csv --series orders --work-dir ../analytics-data
-sqlite3 ../analytics-data/series.sqlite 'SELECT * FROM annual_changes ORDER BY month DESC LIMIT 12'
+sqlite3 ../analytics-data/series.sqlite "SELECT * FROM annual_changes WHERE series='orders' ORDER BY month DESC LIMIT 12"
 ```
 
-Append `--account "$ACCOUNT" --container "$CONTAINER"` to the Python command to use Azure.
+Append `--account "$ACCOUNT" --container "$CONTAINER"` to the Python command to use Azure. To validate and export a series without forecasting or contacting storage, run the importer separately.
+
+```sh
+python 03-time_series_forecasting/monthly.py --input ../orders.csv --series orders --database ../analytics-data/series.sqlite > ../history.csv
+```
 
 </details>
 
 <details>
 <summary>Query the hospital follow-up report with Azure Synapse serverless SQL</summary>
 
-The separate `publish.py` command checks monthly counts before uploading them. Provide the expected specialties so an unexpected label or missing group fails validation.
+This optional path uses the output of `02-hospital_follow_up`. It lets an analyst reproduce the rates in Synapse without running Spark. The `publish.py` command checks monthly counts before uploading them. Supply the specialties in your export so unexpected labels or missing groups fail validation.
 
 ```sh
 python 03-time_series_forecasting/publish.py ../results/follow_up.csv --specialties cardiology neurology --check
@@ -90,6 +106,17 @@ python 03-time_series_forecasting/publish.py ../results/follow_up.csv --specialt
 
 In `follow_up.sql`, replace `<account>`, `<report-container>` and `<report-path>` with your storage names and the printed blob path. Run it in Synapse with access to the private container.
 
-`patient_episodes.sql` is a separate query for repeat admissions. It requires Parquet files already stored under `episodes/` in a restricted container. Set `<account>` and `<restricted-container>` before running it. The publisher only sends aggregate counts.
+`patient_episodes.sql` counts discharges, visits and readmissions by person. It requires Parquet files already stored under `episodes/` in a restricted container. Set `<account>` and `<restricted-container>` before running it. The publisher only sends aggregate counts.
+
+</details>
+
+<details>
+<summary>Check code changes locally</summary>
+
+`test_monthly.py` checks imports and corrections. `test_forecast.py` checks that the held-out year cannot affect model selection. `test_publish.py` checks validation, access settings and retries with simulated storage.
+
+```sh
+python -m unittest discover -s 03-time_series_forecasting -v
+```
 
 </details>
