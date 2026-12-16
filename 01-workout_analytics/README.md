@@ -31,7 +31,6 @@ The dashboard compares average speed and elevation gain relative to distance acr
 
 ![Speed and elevation by sport, with a heatmap of workouts by calendar month](img/db.png)
 
-An elevation ratio of 0.01 means 10 metres of climbing per kilometre.
 
 </details>
 
