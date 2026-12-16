@@ -1,14 +1,14 @@
 # Data science, analytics and data engineering
 
-| Technology | Skills demonstrated | Code examples |
-| --- | --- | --- |
-| [PySpark & Spark SQL](pyspark/) | Window functions, date range joins, schema validation and Parquet exports | [Query](pyspark/episodes.sql) · [Pipeline](pyspark/run.py) · [Tests](pyspark/test_pipeline.py) |
-| [SQL & SQLite](relational/) | Relational modeling, foreign keys, indexing, query plans and transactional migrations | [Schema](relational/schema.sql) · [Query](relational/follow_up.sql) · [Migration](relational/migrate.py) |
-| [Databricks & Delta Lake](databricks/) | Bronze, Silver and Gold transformations, deduplication and dashboard reporting | [Notebooks](databricks/pipeline/) · [Dashboard](databricks/dashboard.lvdash.json) |
-| [Microsoft Azure](azure/) | Blob Storage uploads with the Python SDK, local testing with Azurite and Synapse SQL over Parquet and CSV | [Blob client](azure/publish.py) · [Parquet query](azure/patient_episodes.sql) · [CSV query](azure/follow_up.sql) |
-| [R](forecasting/) | Time series forecasting, rolling backtests, model selection and leakage checks | [Forecasting models](forecasting/forecast.R) |
-| [R & ggplot2](analysis/) | Direct standardisation, subgroup comparisons and data visualisation | [Analysis](analysis/follow_up.R) · [Chart](analysis/follow_up.png) |
-| [Python & GitHub Actions](.github/workflows/test.yml) | Automated tests for database compatibility, storage operations and reproducible extracts | [Migration tests](relational/test_migration.py) · [Storage tests](azure/test_publish.py) · [Workflow](.github/workflows/test.yml) |
+| Technology | Skills demonstrated |
+| --- | --- |
+| [PySpark & Spark SQL](pyspark/) | Window functions, date range joins, schema validation and Parquet exports |
+| [SQL & SQLite](relational/) | Relational modeling, foreign keys, indexing, query plans and transactional migrations |
+| [Databricks & Delta Lake](databricks/) | Bronze, Silver and Gold transformations, deduplication and dashboard reporting |
+| [Microsoft Azure](azure/) | Blob Storage uploads with the Python SDK, local testing with Azurite and Synapse SQL over Parquet and CSV |
+| [R](forecasting/) | Time series forecasting, rolling backtests, model selection and leakage checks |
+| [R & ggplot2](analysis/) | Direct standardisation, subgroup comparisons and data visualisation |
+| [Python & GitHub Actions](.github/workflows/test.yml) | Automated tests for database compatibility, storage operations and reproducible extracts |
 
 ## Worked example · PySpark, SQL and R
 
