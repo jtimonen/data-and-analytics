@@ -4,7 +4,7 @@ This portfolio covers database design, data pipelines, statistical analysis and 
 
 | Technology | Skills demonstrated |
 | --- | --- |
-| [SQL & SQLite](relational/README.md) | Relational modeling, foreign keys, indexing, query plans and backward-compatible schema migrations |
+| [SQL & SQLite](relational/README.md) | Relational database design, foreign keys, indexing, query plan analysis and backward-compatible schema migrations |
 | [PySpark & Spark SQL](pyspark/README.md) | Window functions, range joins, schema validation and Parquet exports |
 | [Microsoft Azure](azure/README.md) | Blob Storage with the Python SDK, local testing with Azurite and Synapse SQL over Parquet and CSV |
 | [Databricks & Delta Lake](databricks/README.md) | Batch ETL, medallion architecture, deduplication and SQL dashboards |
