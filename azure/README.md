@@ -1,26 +1,31 @@
 # Azure Blob Storage and Synapse serverless SQL
 
-The [synthetic PySpark cohort](../pyspark/) has **6,000 eligible discharges from 5,700 people**. A researcher needs to link admissions for the same person. A reporting analyst can explain the monthly trend with just 12 rows. The design uses separate containers so each reader can work with the smallest dataset that answers their question.
+A synthetic hospital dataset contains **6,000 discharges for 5,700 patients**. To study repeat admissions, we need to link stays for the same person. To compare monthly follow-up rates, we need just **12 rows** of counts by month and specialty.
 
-## Synapse SQL queries
+The two Synapse SQL queries read these datasets from separate Blob Storage containers. The Python example runs locally and tests the upload of the monthly report.
 
-| Query | Private Blob Storage path | Expected result |
-| --- | --- | --- |
-| [Group Parquet records by person](patient_episodes.sql) | `synthetic-research/episodes/*.parquet` | One row per person. 300 people have two eligible discharges each. |
-| [Calculate weighted rates from CSV](follow_up.sql) | `synthetic-reports/follow_up.csv` | June follow-up is 64% overall and 79% using January’s specialty weights. |
+## Patient histories in Parquet
 
-The patient query groups three Parquet columns by person. For [P0082 and P0099](../relational/), both with two discharges, the difference is visible in the readmission history.
+The query in `patient_episodes.sql` groups discharge records by patient. It reads three fields from `synthetic-research/episodes/*.parquet` — the patient ID, the day of the first qualifying visit and the day of the next admission.
 
-| Person | Eligible discharges | With a visit | With readmission | Readmitted without a prior qualifying visit |
+In the synthetic data, 300 people have two eligible discharges each. Here are the expected results for two of them.
+
+| Patient | Discharges | With follow-up | With readmission | Readmitted before follow-up |
 | --- | ---: | ---: | ---: | ---: |
 | P0082 | 2 | 1 | 0 | 0 |
 | P0099 | 2 | 0 | 2 | 2 |
 
-The reporting query calculates the share of eligible discharges with at least one qualifying visit. It also weights each specialty’s monthly rate by its January discharge count to [compare months at a fixed mix](../analysis/).
+P0099 had an outpatient visit on day 11 after each discharge. Both times, a new admission on day 7 had already ended the follow-up window. The query therefore counts two readmissions and zero qualifying visits.
+
+## Monthly reporting in CSV
+
+The query in `follow_up.sql` reads `synthetic-reports/follow_up.csv`. Each row contains a month, a specialty, the number of eligible discharges and the number followed by a qualifying visit. A visit must take place in the same specialty on days 1–30 after discharge, before any readmission.
+
+In June, **640 of 1,000 discharges (64%)** had a visit. Applying January’s specialty weights to June’s rates gives **79%**. The query computes both figures without reading patient IDs.
 
 ## Run the Blob Storage example locally
 
-The [publisher](publish.py) uses the Azure SDK for Python and [Azurite](https://learn.microsoft.com/en-us/azure/storage/common/storage-install-azurite). It only sends the checked-in [synthetic summary](../pyspark/report/follow_up.csv) to the loopback emulator. No subscription, cloud credentials or Spark installation is needed.
+The Azure SDK for Python sends the included CSV to Azurite, a local storage emulator. The publisher connects only to the loopback address. No Azure subscription, credentials or Spark installation is needed.
 
 From the repository root, start the in-memory Blob service in one terminal with Node.js 22 and npm.
 
@@ -28,10 +33,10 @@ From the repository root, start the in-memory Blob service in one terminal with 
 npx --yes --package azurite@3.35.0 azurite-blob --inMemoryPersistence --disableTelemetry --blobHost 127.0.0.1
 ```
 
-In another terminal, use Python 3.12 from the repository root. The unit tests can also run without Azurite.
+In a second terminal, set up Python 3.12 from the repository root. Run the publisher twice to check that retrying an upload is safe.
 
 ```sh
-python3 -m venv .venv-azure
+python3.12 -m venv .venv-azure
 source .venv-azure/bin/activate
 python -m pip install -r azure/requirements.txt
 python -m unittest discover -s azure -v
@@ -39,14 +44,14 @@ python azure/publish.py
 python azure/publish.py
 ```
 
-The first run creates `synthetic-reports/follow_up.csv`. The second reports `Unchanged`. Both download the blob and verify its bytes. Different contents cause a conflict. Stop the in-memory emulator with Ctrl+C to discard the local data.
+The first run reports `Created` and the second reports `Unchanged`. Both download the blob and verify its bytes. If the contents differ, the upload fails and the existing blob stays intact. Stop Azurite with Ctrl+C to discard the local data.
 
-Before writing, the code checks the exact four columns, one row per expected month and specialty, positive denominators and valid visit counts. The [tests](test_publish.py) verify that an extra identifier column prevents the upload.
+Before uploading, the publisher checks the four expected columns, the twelve month and specialty pairs, positive denominators and valid visit counts. The tests verify that adding a patient identifier blocks the upload. The tests can run without Azurite.
 
-## Optional Azure Synapse setup
+## Optional Synapse SQL queries in Azure
 
-The T-SQL files target [Synapse serverless SQL](https://learn.microsoft.com/en-us/azure/synapse-analytics/sql/develop-openrowset). Azurite emulates Blob Storage only. Running the SQL in Azure requires access to cloud resources and may incur charges.
+Azurite emulates Blob Storage only. Running the SQL requires an Azure Synapse serverless SQL pool and may incur charges.
 
-1. In a sandbox with anonymous access disabled, stage the synthetic CSV at the reporting path above. For the patient query alone, stage one run of `pyspark/output/episodes/*.parquet` at the research path. The Python script has no cloud upload mode.
-2. Use [Microsoft Entra pass-through](https://learn.microsoft.com/en-us/azure/synapse-analytics/sql/develop-storage-files-storage-access-control) and grant each reader **Storage Blob Data Reader** [scoped to the appropriate container](https://learn.microsoft.com/en-us/azure/storage/blobs/assign-azure-role-data-access). Keep the reporting identity out of the research container. Verify that it cannot read the Parquet files.
-3. Replace `<account>` in the relevant query. Run it in the serverless SQL pool with database access and permission for `OPENROWSET`. Compare the result against the figures above.
+1. With anonymous access disabled, upload `pyspark/report/follow_up.csv` to the reporting path above. For the patient query, generate the Parquet files with the PySpark project and upload one run of `pyspark/output/episodes/*.parquet` to the research path.
+2. Use Microsoft Entra pass-through and grant each reader **Storage Blob Data Reader** for the relevant container. Verify that the reporting identity cannot read the research container.
+3. Replace `<account>` in the relevant SQL file with the storage account name. Run the query with database access and permission for `OPENROWSET`. Compare the output with the figures above.

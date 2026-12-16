@@ -22,7 +22,12 @@ Cardiology had the higher rate in both months. Its share of discharges fell from
 
 The observed rate describes what happened in June. The standardised rate estimates what June’s rate would have been if the two specialties had accounted for the same shares of discharges as in January.
 
-Both measures count a discharge once if the patient completed a visit in the same specialty on days 1–30, before any readmission. These records cannot tell us whether follow-up was needed or took place elsewhere.
+## What counts as follow-up?
+
+- An **outpatient visit** (*avohoitokäynti* / *öppenvårdsbesök*) counts if it took place in the same specialty on days 1–30 after discharge and before any readmission.
+- The **follow-up rate** (*osuus kotiutuksista, joita seurasi avohoitokäynti* / *andel utskrivningar som följdes av ett öppenvårdsbesök*) is the percentage of eligible discharges home with at least one such visit. Two visits after the same stay count once.
+
+These records cannot tell us whether follow-up was needed or took place elsewhere.
 
 ## Reproduce the chart
 
