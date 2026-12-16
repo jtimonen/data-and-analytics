@@ -1,12 +1,10 @@
 # Data science, analytics and data engineering
 
-This portfolio covers database design, data pipelines, statistical analysis and forecasting. Several projects use synthetic healthcare data.
+This portfolio covers relational databases, data pipelines, statistical analysis and forecasting. Several projects use synthetic healthcare data.
 
-| Technology | Skills demonstrated |
-| --- | --- |
-| [SQL & SQLite](relational/README.md) | Relational database design, foreign keys, indexing, query plan analysis and backward-compatible schema migrations |
-| [PySpark & Spark SQL](pyspark/README.md) | Window functions, range joins, schema validation and Parquet exports |
-| [Microsoft Azure](azure/README.md) | Blob Storage with the Python SDK, local testing with Azurite and Synapse SQL over Parquet and CSV |
-| [Databricks & Delta Lake](databricks/README.md) | Batch ETL, medallion architecture, deduplication and SQL dashboards |
-| [R & ggplot2](analysis/README.md) | Subgroup comparisons, direct standardisation and data visualisation |
-| [R](forecasting/README.md) | Time series forecasting, rolling backtests, model selection and data leakage checks |
+- `relational` - SQL queries in SQLite, foreign keys, indexes, query plans and backward-compatible schema migrations.
+- `pyspark` - Data pipelines with PySpark and Spark SQL, including window functions, range joins, schema validation and Parquet exports.
+- `azure` - Azure Blob Storage uploads with Python, local testing with Azurite and Synapse SQL queries over Parquet and CSV.
+- `databricks` - Batch ETL with Databricks and Delta Lake using the medallion architecture, from raw data to SQL dashboards.
+- `analysis` - Subgroup comparisons, direct standardisation and data visualisation with R and ggplot2.
+- `forecasting` - Time series forecasting in R, rolling backtests, model selection and checks for data leakage.
