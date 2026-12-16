@@ -1,10 +1,8 @@
 # Workout analytics
 
-## 1. Summary
-
 An example **Databricks** project, turning workout exports from *Strava* into training reports using a batch ETL pipeline. Uses the medallion architecture, separating data ingestion, validation and reporting. **Lakeflow Jobs** coordinates PySpark and Spark SQL notebooks, **Delta Lake** stores raw and validated records, and **Unity Catalog** controls access.
 
-## 2. Data flow
+## Data flow
 
 *Strava* is an app for recording exercise. An archive supplies historical workouts as CSV. For subsequent updates, `deliver.py` can request recent workouts as JSON from the Strava API. The script runs on the athlete's computer and sends seven fields through the Databricks CLI, leaving routes and notes behind.
 
@@ -20,7 +18,7 @@ Even well-formed JSON can report more time moving than the workout lasted. Silve
 
 **Reporting is separate.** A dashboard refresh queries `gold.summary_by_sport` and `gold.summary_by_month`. The heatmap pools calendar months across years. The read-only exploration notebook also queries `gold.longest_activities` and `gold.weekly_training`.
 
-## 3. Setup and run
+## How to setup and run
 
 Use a Databricks workspace with Unity Catalog, serverless notebooks and a SQL warehouse. Open `data-and-analytics` as a workspace Git folder on `main`.
 
@@ -32,7 +30,7 @@ Use a Databricks workspace with Unity Catalog, serverless notebooks and a SQL wa
 
 </details>
 
-**User flow**
+### User flow
 
 1. Upload `sample/activities.csv` to **Catalog → workouts_demo → bronze → landing** in an empty test catalog, or send your own export as described below.
 2. In **Jobs & Pipelines → Demo job → Tasks**, check that all three paths point into `01-workout_analytics/pipeline/`. Choose **Run now** and check **Runs** for three successful tasks.
@@ -90,7 +88,7 @@ python -m unittest discover -s 01-workout_analytics -v
 
 </details>
 
-## Dashboard and exploration notebook
+### Dashboard and exploration notebook
 
 | File | When to use it |
 | --- | --- |
