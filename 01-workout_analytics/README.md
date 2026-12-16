@@ -8,7 +8,7 @@ An example **Databricks** project, turning workout exports from *Strava* into tr
 
 **The job runs on demand.** A delivery alone leaves the file in `/Volumes/workouts_demo/bronze/landing/`. With optional automation, a scheduler runs the sender and a separate file arrival trigger starts *Demo job*. Once started, the job runs all three notebooks in `pipeline/` in sequence.
 
-| Automatic stage | Input and output |
+| Python notebook | Input and output |
 | --- | --- |
 | `01_bronze_load_py.ipynb` | PySpark appends new rows to `bronze.activities_raw`. The sender hashes file contents so Bronze recognises retries by filename. |
 | `02_silver_sql.ipynb` | `silver.activity_checks` records validation issues. Matching IDs and measurements collapse to one row in `silver.activities`. Conflicting valid records stop publication. |
@@ -16,7 +16,24 @@ An example **Databricks** project, turning workout exports from *Strava* into tr
 
 Even well-formed JSON can report more time moving than the workout lasted. Silver excludes these rows. It also normalises timestamps to UTC so a workout in both the archive and a later API response counts once.
 
-**Reporting is separate.** A dashboard refresh queries `gold.summary_by_sport` and `gold.summary_by_month`. The heatmap pools calendar months across years. The read-only exploration notebook also queries `gold.longest_activities` and `gold.weekly_training`.
+
+### Dashboard and exploration notebook
+
+| File | Purpose |
+| --- | --- |
+| `dashboard.lvdash.json` | Visualization. |
+| `exploration.ipynb` | Investigate data by hand or debug code at either bronze, silver, or gold stage. |
+
+<details>
+<summary>Dashboard preview</summary>
+
+![Speed and elevation by sport, with a heatmap of workouts by calendar month](img/db.png)
+
+A dashboard refresh queries `gold.summary_by_sport` and `gold.summary_by_month`. The heatmap pools calendar months across years. The read-only exploration notebook also queries `gold.longest_activities` and `gold.weekly_training`.
+
+
+</details>
+
 
 ## How to setup and run
 
@@ -30,7 +47,7 @@ Use a Databricks workspace with Unity Catalog, serverless notebooks and a SQL wa
 
 </details>
 
-### User flow
+## User flow
 
 1. Upload `sample/activities.csv` to **Catalog → workouts_demo → bronze → landing** in an empty test catalog, or send your own export as described below.
 2. In **Jobs & Pipelines → Demo job → Tasks**, check that all three paths point into `01-workout_analytics/pipeline/`. Choose **Run now** and check **Runs** for three successful tasks.
@@ -88,19 +105,4 @@ python -m unittest discover -s 01-workout_analytics -v
 
 </details>
 
-### Dashboard and exploration notebook
-
-| File | When to use it |
-| --- | --- |
-| `dashboard.lvdash.json` | Compare speed and climbing across sports and see which months are busiest. |
-| `exploration.ipynb` | Investigate a missing workout, inspect unusual distances or compare recent training hours with a longer baseline. |
-
-<details>
-<summary>Dashboard preview</summary>
-
-![Speed and elevation by sport, with a heatmap of workouts by calendar month](img/db.png)
-
-`img/db.png` shows an example workspace. An elevation ratio of 0.01 means 10 metres of climbing per kilometre.
-
-</details>
 
