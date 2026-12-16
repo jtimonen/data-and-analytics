@@ -9,6 +9,7 @@ Turn separate hospital stay and appointment exports into a monthly follow-up rep
 | `trend.sql` | Calculate observed and standardised monthly rates in Spark. |
 | `follow_up.R` | Compare observed rates with rates adjusted for changes in the mix of specialties. |
 | `sqlite/follow_up.sql` | Calculate the same result independently in SQLite for cross-checking. |
+| `sqlite/migrate.py` | Add remote and in-person visit reporting while preserving existing records and queries. |
 
 ## Refresh in Databricks
 

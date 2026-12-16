@@ -1,9 +1,9 @@
--- Azure Synapse serverless SQL. Run only inside the synthetic research workspace.
+-- Azure Synapse serverless SQL. Use a restricted container for individual records.
 -- One row per person across all specialties. Each input row is an eligible discharge.
 WITH episodes AS (
     SELECT person_id, first_visit_day, next_admission_day
     FROM OPENROWSET(
-        BULK 'https://<account>.blob.core.windows.net/synthetic-research/episodes/*.parquet',
+        BULK 'https://<account>.blob.core.windows.net/<restricted-container>/episodes/*.parquet',
         FORMAT = 'PARQUET'
     ) WITH (
         person_id varchar(32) COLLATE Latin1_General_100_BIN2_UTF8,

@@ -6,7 +6,7 @@ WITH report AS (
                PARTITION BY specialty ORDER BY discharge_month
            ) AS reference_count
     FROM OPENROWSET(
-        BULK 'https://<account>.blob.core.windows.net/synthetic-reports/follow_up.csv',
+        BULK 'https://<account>.blob.core.windows.net/<report-container>/<report-path>',
         FORMAT = 'CSV',
         PARSER_VERSION = '2.0',
         HEADER_ROW = TRUE

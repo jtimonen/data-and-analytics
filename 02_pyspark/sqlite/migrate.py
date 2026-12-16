@@ -1,68 +1,73 @@
-"""Reopen a populated database and add visit modality without recreating it."""
+"""Add optional visit modality to a database created with schema.sql."""
 
-import sqlite3
+import argparse
 from contextlib import closing
 from pathlib import Path
-from tempfile import TemporaryDirectory
+import sqlite3
 
 from run import CUTOFF, QUERY, database
 
-BY_MODALITY = """
-    SELECT coalesce(modality, 'unknown') AS channel, count(*) AS completed
-    FROM visits
-    WHERE status = 'completed'
-    GROUP BY modality
-    ORDER BY channel
-"""
-
 
 def upgrade(db):
-    """Take the write lock before reading the version. Retry safely after success."""
+    """Apply the schema change and its version number in a single transaction."""
     db.execute("PRAGMA foreign_keys = ON")
     db.execute("BEGIN IMMEDIATE")
     with db:
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version == 2:
-            return
-        if version != 1:
+        if version not in (1, 2):
             raise ValueError(f"Unexpected schema version {version}")
+        columns = [row[1] for row in db.execute("PRAGMA table_info(visits)")]
+        expected = ["visit_id", "person_id", "specialty", "visited_on", "status"]
+        if version == 2:
+            expected.append("modality")
+        if columns != expected:
+            raise ValueError("Unexpected visits schema")
+        if version == 2:
+            return False
+
         db.execute("""
             ALTER TABLE visits ADD COLUMN modality TEXT
             CHECK (modality IS NULL OR modality IN ('remote', 'in_person'))
         """)
+        db.execute("""
+            CREATE VIEW completed_by_modality AS
+            SELECT substr(visited_on, 1, 7) AS month,
+                   coalesce(modality, 'unknown') AS channel,
+                   count(*) AS completed
+            FROM visits
+            WHERE status = 'completed'
+            GROUP BY month, channel
+        """)
         db.execute("PRAGMA user_version = 2")
         if db.execute("PRAGMA foreign_key_check").fetchone():
             raise sqlite3.IntegrityError("Foreign key violation during migration")
+        return True
 
 
-def simulate_writers(db):
-    """The old and new clients overlap for three days after the July snapshot."""
-    with db:
-        db.execute("""
-            INSERT INTO visits (person_id, specialty, visited_on, status)
-            VALUES ('P0082', 'cardiology', '2025-08-01', 'completed')
-        """)
-        db.execute("""
-            INSERT INTO visits (person_id, specialty, visited_on, status, modality)
-            VALUES ('P0099', 'cardiology', '2025-08-02', 'completed', 'remote'),
-                   ('P0082', 'cardiology', '2025-08-03', 'completed', 'in_person')
-        """)
+def migrate_file(path):
+    """Open only an existing database. Never load sample records into it."""
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db:
+        return upgrade(db)
 
 
 def main():
-    with TemporaryDirectory() as folder:
-        path = Path(folder) / "clinic.sqlite"
-        with database(path) as original:
-            baseline = [tuple(row) for row in original.execute(QUERY, CUTOFF)]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", type=Path, help="update this SQLite file in place")
+    args = parser.parse_args()
+    if args.database is not None:
+        print("Applied version 2" if migrate_file(args.database) else "Already at version 2")
+        return
 
-        with closing(sqlite3.connect(path)) as db:
-            upgrade(db)
-            simulate_writers(db)
-            if db.execute(QUERY, CUTOFF).fetchall() != baseline:
-                raise RuntimeError("The July report changed")
-            print(f"July report unchanged ({len(baseline)} discharges)")
-            print("Completed visits through 3 August", dict(db.execute(BY_MODALITY)))
+    with database() as db:
+        before = db.execute(QUERY, CUTOFF).fetchall()
+        upgrade(db)
+        if db.execute(QUERY, CUTOFF).fetchall() != before:
+            raise RuntimeError("The follow-up report changed")
+        print(f"Sample database upgraded. Follow-up report unchanged ({len(before)} rows).")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (sqlite3.Error, ValueError) as error:
+        raise SystemExit(str(error)) from error

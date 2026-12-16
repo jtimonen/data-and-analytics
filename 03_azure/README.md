@@ -66,8 +66,8 @@ Sign in with `az login`. Add `--account NAME --container NAME` to the same comma
 python 03_azure/publish.py ../results/follow_up.csv --specialties cardiology neurology --check
 ```
 
-Remove `--check` to publish the validated CSV. Add the same Azure options to target cloud storage. Use the resulting blob path in `follow_up.sql` to compare observed and standardised rates.
+Remove `--check` to publish the validated CSV. Add the same Azure options to target cloud storage. In `follow_up.sql`, replace `<account>` and `<report-container>` with those names and `<report-path>` with the blob path printed by the uploader.
 
-`patient_episodes.sql` counts repeat admissions from Parquet in a separate restricted container. The publisher never transfers patient-level files. Replace the storage paths before running either query in Synapse serverless SQL. Azurite only emulates storage.
+`patient_episodes.sql` counts repeat admissions from Parquet. Set `<account>` and `<restricted-container>` to the location of the `episodes/` directory. The publisher never transfers patient-level files. Run the queries in Synapse serverless SQL. Azurite only emulates storage.
 
 </details>

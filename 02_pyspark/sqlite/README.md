@@ -15,10 +15,7 @@ From the repository root, use Python 3 with SQLite 3.37 or newer. No packages or
 ```sh
 python3 02_pyspark/sqlite/run.py            # Export the query result as CSV
 python3 02_pyspark/sqlite/run.py --explain  # Inspect the query plan and index use
-python3 02_pyspark/sqlite/migrate.py        # Test a schema change on a temporary database
 ```
-
-The migration adds a nullable column in a transaction. It checks that existing queries still return the same rows and that older clients can still insert records.
 
 ## Query an existing database
 
@@ -27,3 +24,14 @@ For a database matching `schema.sql`, supply the last date covered by the source
 ```sh
 python3 02_pyspark/sqlite/run.py --database ../clinic.sqlite --observed-through 2026-06-30 > ../episodes.csv
 ```
+
+## Backward-compatible schema migration
+
+`migrate.py` adds an optional `modality` column and a `completed_by_modality` view for monthly counts of remote and in-person visits. Existing rows keep their values. Inserts that name the original columns still work, and the view counts missing modalities as unknown.
+
+```sh
+python3 02_pyspark/sqlite/migrate.py  # Check the sample report before and after the change
+python3 02_pyspark/sqlite/migrate.py --database ../clinic.sqlite  # Upgrade a file in place
+```
+
+The migration runs in one transaction. A failed foreign-key check rolls back the change. Rerunning the migration leaves an upgraded database unchanged.
