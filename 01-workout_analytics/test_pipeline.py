@@ -10,6 +10,8 @@ from unittest.mock import Mock, patch
 import matplotlib
 from pyspark.sql import SparkSession
 
+import deliver
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -49,36 +51,6 @@ def pipeline(spark, *paths):
     for notebook in ("02_silver_sql.ipynb", "03_gold_sql.ipynb"):
         for sql in cells(notebook):
             local_sql(spark, sql)
-
-
-class SampleNotebookTest(unittest.TestCase):
-    def test_load_into_empty_volume_only(self):
-        samples = HERE / "sample"
-        notebook = json.loads((samples / "load_samples.ipynb").read_text())
-        dbutils, spark = Mock(), Mock()
-        dbutils.widgets.get.return_value = str(samples)
-        scope = {"dbutils": dbutils, "spark": spark}
-
-        def load():
-            for cell in notebook["cells"]:
-                if cell["cell_type"] == "code":
-                    exec("".join(cell["source"]), scope)
-
-        for existing_files, has_history in [(["workout.csv"], False), ([], True)]:
-            dbutils.fs.ls.return_value = existing_files
-            spark.catalog.tableExists.return_value = has_history
-            with self.assertRaisesRegex(ValueError, "empty test catalog"):
-                load()
-            dbutils.fs.put.assert_not_called()
-
-        spark.catalog.tableExists.return_value = False
-        dbutils.fs.ls.return_value = []
-        load()
-        self.assertEqual(dbutils.fs.put.call_count, 2)
-        for name in ("activities.csv", "activities.json"):
-            dbutils.fs.put.assert_any_call(
-                f"/Volumes/workouts_demo/bronze/landing/{name}", (samples / name).read_text(), False
-            )
 
 
 class PipelineTest(unittest.TestCase):
@@ -148,12 +120,30 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(show.call_count, 5)
 
     def test_new_delivery(self):
-        csv = HERE / "sample/activities.csv"
-        response = HERE / "sample/activities.json"
+        # Capture the files at the CLI boundary so Spark reads exactly what deliver.py would send.
+        landing = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+        def copy_to_landing(command, *, check):
+            self.assertTrue(check)
+            self.assertEqual(command[:3], ["databricks", "fs", "cp"])
+            source = Path(command[3])
+            self.assertEqual(command[4:], [f"{deliver.VOLUME}/{source.name}", "--profile", "workouts"])
+            (landing / source.name).write_bytes(source.read_bytes())
+
+        for name in ("activities.csv", "activities.json"):
+            args = ["deliver.py", "--profile", "workouts", "--file", str(HERE / "sample" / name)]
+            with patch("sys.argv", args), patch("deliver.subprocess.run", copy_to_landing):
+                deliver.main()
+
+        csv, = landing.glob("*.csv")
+        response, = landing.glob("*.json")
         _, pending = readers()
         self.assertEqual(pending([csv, response], {csv.name}), [response])
         self.assertEqual(pending([csv, response], {csv.name, response.name}), [])
         pipeline(self.spark, csv, response)
+        raw = self.spark.table("activities_raw")
+        self.assertEqual(raw.count(), 11)
+        self.assertEqual(raw.where("activity_id = '101'").count(), 3)
         # A second source repeats a run, adds a ride and contains an invalid walk.
         self.assertEqual(self.spark.table("activities").count(), 6)
         self.assertEqual(self.spark.table("activities").where("activity_id = 101").count(), 1)

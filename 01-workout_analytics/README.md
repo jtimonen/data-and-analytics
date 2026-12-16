@@ -48,7 +48,7 @@ Configure the Lakeflow job once in a Databricks workspace with Unity Catalog, se
 
 ### Send workouts to Databricks
 
-For personal workouts, install Python 3.12 and the Databricks CLI on the computer running `deliver.py`. From the repository root, sign in with an account that can write to the landing volume. Substitute your workspace URL.
+Install Python 3.12 and the Databricks CLI on the computer running `deliver.py`. From the repository root, sign in with an account that can write to the landing volume. Substitute your workspace URL.
 
 ```sh
 databricks auth login --host https://YOUR-WORKSPACE --profile workouts
@@ -90,11 +90,16 @@ For a year of history, use `--days 365`. For updates, choose enough days to cove
 For manual inspection or debugging, open **exploration** in the same folder and run the relevant notebook cells. The plots use Matplotlib.
 
 <details>
-<summary>Try the pipeline entirely in Databricks with the sample files</summary>
+<summary>Test delivery and reporting with the sample files</summary>
 
-With an empty `workouts_demo` test catalog, run **01-workout_analytics → sample → load_samples** after workspace setup. This notebook copies both sample files from the Git folder to the landing volume. The CSV and JSON contain overlapping workouts.
+Use an empty `workouts_demo` test catalog to keep sample records separate from personal workouts. The CSV and JSON files in `sample/` overlap so you can check that the pipeline counts each workout once. Send both from the repository root using the Databricks profile above. No Strava token is needed.
 
-Run the job, then open **exploration** and select **Run all**. Silver should contain six workouts. ID 101 appears three times in Bronze and once in Silver. Silver flags ID 109 for invalid duration.
+```sh
+python3 01-workout_analytics/deliver.py --profile workouts --file 01-workout_analytics/sample/activities.csv
+python3 01-workout_analytics/deliver.py --profile workouts --file 01-workout_analytics/sample/activities.json
+```
+
+Run the same Lakeflow job and refresh the dashboard. In **exploration**, select **Run all**. Expect 11 rows in Bronze and six workouts in Silver. ID 101 appears three times in Bronze and counts once in Silver. ID 109 is excluded for an invalid duration.
 
 </details>
 
